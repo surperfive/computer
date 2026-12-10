@@ -1,0 +1,6 @@
+{
+  "name": "AIGC Workstation 1985 — 3D Studio",
+  "description": "Photorealistic 3D hard-surface retro computer model reconstructed from three-view blueprints with PBR materials, interactive studio inspection, GLB export, and Blender Cycles Python script generation.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
