@@ -436,8 +436,8 @@ def build_crt_monitor(col, mats):
         ]
 
     r0 = add_ring(y0, ${mw} - 0.016, ${mh} - 0.016, mon_center_z)
-    r1 = add_ring(y1, 0.345, 0.285, mon_center_z - 0.012)
-    r2 = add_ring(y2, 0.305, 0.255, mon_center_z - 0.022)
+    r1 = add_ring(y1, 0.374, 0.312, mon_center_z - 0.012)
+    r2 = add_ring(y2, ${(WORKSTATION_DIMS.monitor.rearBackWidth * 0.1).toFixed(3)}, ${(WORKSTATION_DIMS.monitor.rearBackHeight * 0.1).toFixed(3)}, mon_center_z - 0.022)
 
     for i in range(4):
         ni = (i + 1) % 4
@@ -454,8 +454,8 @@ def build_crt_monitor(col, mats):
     # Curved CRT Display Surface
     create_box(
         "CRT_Curved_Glass",
-        (${mw} - 0.075, 0.014, ${mh} - 0.115),
-        (0.0, -0.142, mon_center_z + 0.018),
+        (${(WORKSTATION_DIMS.monitor.screenWidth * 0.1).toFixed(3)}, 0.014, ${(WORKSTATION_DIMS.monitor.screenHeight * 0.1).toFixed(3)}),
+        (0.0, -0.142, mon_center_z + ${(WORKSTATION_DIMS.monitor.screenOffsetY * 0.1).toFixed(3)}),
         mats["crt_glass"],
         col,
         bevel=0.004,

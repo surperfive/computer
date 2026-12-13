@@ -17,12 +17,14 @@ import {
   CAMERA_PRESETS,
   CameraPresetId,
   HardwareControlId,
+  MAX_ORBIT_POLAR_ANGLE,
   PatinaPreset,
   ShadingMode,
   StudioLightingMode,
   TextureSourceMode,
   WORKSTATION_DIMS,
   computeExplodedOffsets,
+  computeResponsiveCameraFraming,
 } from '../model/dimensions';
 import {
   playDiskLaunch,
@@ -34,6 +36,14 @@ import {
 import { createStudioLightboxScene } from '../scene/studioEnvironment';
 import { createProceduralTexturePack, loadImageAsset } from '../scene/textures';
 import { WorkstationHandle, buildRetroWorkstation } from '../scene/buildWorkstation';
+
+export interface CrtScreenProjection {
+  visible: boolean;
+  left: number;
+  top: number;
+  width: number;
+  height: number;
+}
 
 export interface ViewportProps {
   cameraPreset: CameraPresetId;
@@ -47,6 +57,8 @@ export interface ViewportProps {
   onToggleCrtPower?: () => void;
   onActiveDiskChange?: (diskIndex: number | null) => void;
   onClickCrtScreen?: () => void;
+  onStepCrtPage?: (delta: -1 | 1) => void;
+  onCrtProjectionChange?: (projection: CrtScreenProjection) => void;
   onReady?: (info: { triangles: number; isSoftwareGl: boolean }) => void;
 }
 
@@ -56,6 +68,7 @@ export interface ViewportHandle {
   triggerPhysicalKey: (key: string) => void;
   selectDisk: (diskIndex: number) => void;
   setDiskPageIndex: (pageIndex: number) => void;
+  setCrtPageNumber: (pageNumber: number | null) => void;
 }
 
 // Reusable scratch vectors & raycaster allocated once outside render loop (zero GC)
@@ -64,6 +77,8 @@ const _targetLookAt = new THREE.Vector3();
 const _panRight = new THREE.Vector3();
 const _panUp = new THREE.Vector3();
 const _panOffset = new THREE.Vector3();
+const _camForward = new THREE.Vector3();
+const _crtCorner = new THREE.Vector3();
 const _raycaster = new THREE.Raycaster();
 const _pointerNdc = new THREE.Vector2();
 
@@ -170,6 +185,8 @@ export const WorkstationViewport = forwardRef<ViewportHandle, ViewportProps>(
       onToggleCrtPower,
       onActiveDiskChange,
       onClickCrtScreen,
+      onStepCrtPage,
+      onCrtProjectionChange,
       onReady,
     },
     ref,
@@ -186,6 +203,10 @@ export const WorkstationViewport = forwardRef<ViewportHandle, ViewportProps>(
     onActiveDiskChangeRef.current = onActiveDiskChange;
     const onClickCrtScreenRef = useRef(onClickCrtScreen);
     onClickCrtScreenRef.current = onClickCrtScreen;
+    const onStepCrtPageRef = useRef(onStepCrtPage);
+    onStepCrtPageRef.current = onStepCrtPage;
+    const onCrtProjectionChangeRef = useRef(onCrtProjectionChange);
+    onCrtProjectionChangeRef.current = onCrtProjectionChange;
 
     // Mutable runtime bridge so prop updates never remount the WebGL context
     const runtimeRef = useRef<{
@@ -198,12 +219,15 @@ export const WorkstationViewport = forwardRef<ViewportHandle, ViewportProps>(
       scene: THREE.Scene | null;
       maxAnisotropy: number;
       isSoftwareGl: boolean;
+      cameraPreset: CameraPresetId;
+      shadingMode: ShadingMode;
       textureSource: TextureSourceMode;
       patina: PatinaPreset;
       targetExplode: number;
       currentExplode: number;
       crtPower: boolean;
       animatingCamera: boolean;
+      userOrbited: boolean;
       targetFov: number;
       requestRender: () => void;
     }>({
@@ -216,12 +240,15 @@ export const WorkstationViewport = forwardRef<ViewportHandle, ViewportProps>(
       scene: null,
       maxAnisotropy: 1,
       isSoftwareGl: false,
+      cameraPreset,
+      shadingMode,
       textureSource,
       patina,
       targetExplode: explodeAmount,
       currentExplode: explodeAmount,
       crtPower,
       animatingCamera: false,
+      userOrbited: false,
       targetFov: CAMERA_PRESETS[cameraPreset].fov,
       requestRender: () => {},
     });
@@ -274,6 +301,12 @@ export const WorkstationViewport = forwardRef<ViewportHandle, ViewportProps>(
         const ws = runtimeRef.current.workstation;
         if (!ws) return;
         ws.setActiveDiskPageIndex(pageIndex);
+        runtimeRef.current.requestRender();
+      },
+      setCrtPageNumber: (pageNumber: number | null) => {
+        const ws = runtimeRef.current.workstation;
+        if (!ws) return;
+        ws.setCrtPageNumber(pageNumber);
         runtimeRef.current.requestRender();
       },
     }));
@@ -336,20 +369,24 @@ export const WorkstationViewport = forwardRef<ViewportHandle, ViewportProps>(
       });
       pmrem.dispose();
 
-      // Camera & OrbitControls
-      const initialPreset = CAMERA_PRESETS.hero;
-      const camera = new THREE.PerspectiveCamera(initialPreset.fov, width / height, 0.1, 120);
+      // Camera & OrbitControls (aspect-aware initial framing so 3D hardware stays clear of overlays)
+      const initialFraming = computeResponsiveCameraFraming(
+        runtimeRef.current.cameraPreset,
+        width,
+        height,
+      );
+      const camera = new THREE.PerspectiveCamera(initialFraming.fov, width / height, 0.1, 140);
       camera.position.set(
-        initialPreset.position.x,
-        initialPreset.position.y,
-        initialPreset.position.z,
+        initialFraming.position.x,
+        initialFraming.position.y,
+        initialFraming.position.z,
       );
 
       const controls = new OrbitControls(camera, renderer.domElement);
       controls.target.set(
-        initialPreset.target.x,
-        initialPreset.target.y,
-        initialPreset.target.z,
+        initialFraming.target.x,
+        initialFraming.target.y,
+        initialFraming.target.z,
       );
       controls.enableDamping = !isSoftwareGl;
       controls.dampingFactor = 0.08;
@@ -362,8 +399,8 @@ export const WorkstationViewport = forwardRef<ViewportHandle, ViewportProps>(
         RIGHT: THREE.MOUSE.PAN,
       };
       controls.minDistance = 3.2;
-      controls.maxDistance = 28;
-      controls.maxPolarAngle = Math.PI * 0.495;
+      controls.maxDistance = 56;
+      controls.maxPolarAngle = MAX_ORBIT_POLAR_ANGLE;
       controls.update();
 
       // Sculpted Four-Light Commercial Studio Rig
@@ -598,7 +635,7 @@ export const WorkstationViewport = forwardRef<ViewportHandle, ViewportProps>(
 
             const posDist = camera.position.distanceTo(_targetCamPos);
             const tgtDist = controls.target.distanceTo(_targetLookAt);
-            if (posDist < 0.015 && tgtDist < 0.015 && Math.abs(camera.fov - rt.targetFov) < 0.05) {
+            if (posDist < 0.025 && tgtDist < 0.025 && Math.abs(camera.fov - rt.targetFov) < 0.08) {
               camera.position.copy(_targetCamPos);
               controls.target.copy(_targetLookAt);
               camera.fov = rt.targetFov;
@@ -633,6 +670,76 @@ export const WorkstationViewport = forwardRef<ViewportHandle, ViewportProps>(
         return stillMoving;
       }
 
+      const crtScreenY =
+        WORKSTATION_DIMS.monitor.baseY +
+        WORKSTATION_DIMS.monitor.height / 2 +
+        WORKSTATION_DIMS.monitor.screenOffsetY;
+      const crtScreenZ = WORKSTATION_DIMS.monitor.frontFaceZ - 0.24;
+      const crtHalfW = WORKSTATION_DIMS.monitor.screenWidth / 2 - 0.005;
+      const crtHalfH = WORKSTATION_DIMS.monitor.screenHeight / 2 - 0.005;
+      let lastProj: CrtScreenProjection = { visible: false, left: 0, top: 0, width: 0, height: 0 };
+
+      function syncCrtProjection() {
+        const rt = runtimeRef.current;
+        const cb = onCrtProjectionChangeRef.current;
+        if (!cb) return;
+
+        let next: CrtScreenProjection = { visible: false, left: 0, top: 0, width: 0, height: 0 };
+        _camForward.set(0, 0, -1).applyQuaternion(camera.quaternion);
+
+        const canShow =
+          rt.cameraPreset === 'crt' &&
+          rt.shadingMode === 'pbr' &&
+          rt.crtPower &&
+          rt.currentExplode < 0.02 &&
+          !rt.animatingCamera &&
+          _camForward.z < -0.94;
+
+        if (canShow) {
+          camera.updateMatrixWorld();
+          const rect = renderer.domElement.getBoundingClientRect();
+          if (rect.width > 0 && rect.height > 0) {
+            const projectPt = (wx: number, wy: number, wz: number) => {
+              _crtCorner.set(wx, wy, wz).project(camera);
+              return {
+                x: rect.left + (_crtCorner.x * 0.5 + 0.5) * rect.width,
+                y: rect.top + (-_crtCorner.y * 0.5 + 0.5) * rect.height,
+                z: _crtCorner.z,
+              };
+            };
+            const tl = projectPt(-crtHalfW, crtScreenY + crtHalfH, crtScreenZ);
+            const tr = projectPt(crtHalfW, crtScreenY + crtHalfH, crtScreenZ);
+            const bl = projectPt(-crtHalfW, crtScreenY - crtHalfH, crtScreenZ);
+            const br = projectPt(crtHalfW, crtScreenY - crtHalfH, crtScreenZ);
+
+            if (tl.z < 1 && tr.z < 1 && bl.z < 1 && br.z < 1) {
+              const left = Math.max(tl.x, bl.x);
+              const right = Math.min(tr.x, br.x);
+              const top = Math.max(tl.y, tr.y);
+              const bottom = Math.min(bl.y, br.y);
+              const width = right - left;
+              const height = bottom - top;
+              if (width >= 140 && height >= 100) {
+                next = { visible: true, left, top, width, height };
+              }
+            }
+          }
+        }
+
+        const changed =
+          next.visible !== lastProj.visible ||
+          (next.visible &&
+            (Math.abs(next.left - lastProj.left) > 0.6 ||
+              Math.abs(next.top - lastProj.top) > 0.6 ||
+              Math.abs(next.width - lastProj.width) > 0.6 ||
+              Math.abs(next.height - lastProj.height) > 0.6));
+
+        if (changed) {
+          lastProj = next;
+          cb(next);
+        }
+      }
+
       function requestRender() {
         if (disposed || document.hidden) return;
         if (renderBusy) {
@@ -655,6 +762,7 @@ export const WorkstationViewport = forwardRef<ViewportHandle, ViewportProps>(
           try {
             activeMotion = stepTransitions(dt);
             dampingActive = controls.update();
+            syncCrtProjection();
             workstation.updateLedAnimation(now / 1000, runtimeRef.current.crtPower);
             if (composer) composer.render();
             else renderer.render(scene, camera);
@@ -701,6 +809,7 @@ export const WorkstationViewport = forwardRef<ViewportHandle, ViewportProps>(
       // Cancel scripted camera transition when user grabs OrbitControls
       const onControlsStart = () => {
         runtimeRef.current.animatingCamera = false;
+        runtimeRef.current.userOrbited = true;
       };
       const onControlsChange = () => {
         requestRender();
@@ -730,7 +839,11 @@ export const WorkstationViewport = forwardRef<ViewportHandle, ViewportProps>(
           playHeavySwitch(!runtimeRef.current.crtPower);
         } else if (controlId === 'floppy525Latch' || controlId === 'floppy35Eject') {
           playFloppyLatch(outcome.mounted ?? true);
-        } else if (controlId === 'monKnob' || controlId === 'monSideRocker') {
+        } else if (
+          controlId === 'monPagePrev' ||
+          controlId === 'monPageNext' ||
+          controlId === 'monSideRocker'
+        ) {
           playKnobTick();
         } else {
           playHeavySwitch(true);
@@ -834,6 +947,7 @@ export const WorkstationViewport = forwardRef<ViewportHandle, ViewportProps>(
         if (e.button === 1) {
           e.preventDefault();
           runtimeRef.current.animatingCamera = false;
+          runtimeRef.current.userOrbited = true;
           isMiddlePanning = true;
           panLastX = e.clientX;
           panLastY = e.clientY;
@@ -897,6 +1011,9 @@ export const WorkstationViewport = forwardRef<ViewportHandle, ViewportProps>(
           if (outcome.togglePower) {
             onToggleCrtPowerRef.current?.();
           }
+          if (outcome.pageDelta) {
+            onStepCrtPageRef.current?.(outcome.pageDelta);
+          }
           requestRender();
         }
       };
@@ -907,12 +1024,27 @@ export const WorkstationViewport = forwardRef<ViewportHandle, ViewportProps>(
       renderer.domElement.addEventListener('pointerdown', onPointerDown);
       renderer.domElement.addEventListener('pointerup', onPointerUp);
 
-      // Responsive ResizeObserver
+      // Responsive ResizeObserver — reframes active camera preset cleanly to prevent text/model overlap
       const onResize = () => {
         if (!container || disposed) return;
         const w = Math.max(1, container.clientWidth || window.innerWidth);
         const h = Math.max(1, container.clientHeight || window.innerHeight);
         camera.aspect = w / h;
+
+        const rt = runtimeRef.current;
+        if (!rt.userOrbited) {
+          const framing = computeResponsiveCameraFraming(rt.cameraPreset, w, h);
+          _targetCamPos.set(framing.position.x, framing.position.y, framing.position.z);
+          _targetLookAt.set(framing.target.x, framing.target.y, framing.target.z);
+          rt.targetFov = framing.fov;
+          if (!rt.animatingCamera) {
+            camera.position.copy(_targetCamPos);
+            controls.target.copy(_targetLookAt);
+            camera.fov = framing.fov;
+            controls.update();
+          }
+        }
+
         camera.updateProjectionMatrix();
         renderer.setSize(w, h);
         if (composer) {
@@ -947,13 +1079,16 @@ export const WorkstationViewport = forwardRef<ViewportHandle, ViewportProps>(
         scene,
         maxAnisotropy,
         isSoftwareGl,
+        cameraPreset: runtimeRef.current.cameraPreset,
+        shadingMode: runtimeRef.current.shadingMode,
         textureSource: runtimeRef.current.textureSource,
         patina: runtimeRef.current.patina,
         targetExplode: runtimeRef.current.targetExplode,
         currentExplode: 0,
         crtPower: runtimeRef.current.crtPower,
         animatingCamera: false,
-        targetFov: initialPreset.fov,
+        userOrbited: false,
+        targetFov: initialFraming.fov,
         requestRender,
       };
 
@@ -1027,14 +1162,19 @@ export const WorkstationViewport = forwardRef<ViewportHandle, ViewportProps>(
       };
     }, []);
 
-    // Sync camera preset changes
+    // Sync camera preset changes with responsive framing
     useEffect(() => {
       const rt = runtimeRef.current;
+      rt.cameraPreset = cameraPreset;
+      rt.userOrbited = false;
       if (!rt.camera || !rt.controls) return;
-      const preset = CAMERA_PRESETS[cameraPreset];
-      _targetCamPos.set(preset.position.x, preset.position.y, preset.position.z);
-      _targetLookAt.set(preset.target.x, preset.target.y, preset.target.z);
-      rt.targetFov = preset.fov;
+      const container = mountRef.current;
+      const w = Math.max(1, container?.clientWidth || window.innerWidth);
+      const h = Math.max(1, container?.clientHeight || window.innerHeight);
+      const framing = computeResponsiveCameraFraming(cameraPreset, w, h);
+      _targetCamPos.set(framing.position.x, framing.position.y, framing.position.z);
+      _targetLookAt.set(framing.target.x, framing.target.y, framing.target.z);
+      rt.targetFov = framing.fov;
       rt.animatingCamera = true;
       rt.requestRender();
     }, [cameraPreset, cameraTrigger]);
@@ -1042,6 +1182,7 @@ export const WorkstationViewport = forwardRef<ViewportHandle, ViewportProps>(
     // Sync shading mode
     useEffect(() => {
       const rt = runtimeRef.current;
+      rt.shadingMode = shadingMode;
       if (!rt.workstation) return;
       rt.workstation.setShadingMode(shadingMode);
       rt.requestRender();
@@ -1095,11 +1236,15 @@ export const WorkstationViewport = forwardRef<ViewportHandle, ViewportProps>(
           className="w-full h-full"
         />
         {contextError && (
-          <div className="absolute inset-0 flex items-center justify-center bg-[#ECEEF0] p-6">
-            <div className="max-w-md rounded-xl border border-neutral-300 bg-white p-6 text-center shadow-sm">
-              <p className="text-base font-semibold text-neutral-900">{contextError}</p>
-              <p className="mt-2 text-sm text-neutral-600">
-                您仍可通过下方工具栏打开 Blender 4.x Python 建模脚本与三视图参考对比。
+          <div className="absolute inset-0 flex items-center justify-center bg-[#EAECEF] p-6">
+            <div className="max-w-md border border-[#C8CDD5] bg-[#EAECEF] p-6 text-left text-[#111317]">
+              <p className="font-mono text-[10.5px] tracking-[0.09em] uppercase text-[#666E7C]">
+                WEBGL // CONTEXT UNAVAILABLE
+              </p>
+              <p className="mt-1 text-base font-bold tracking-tight text-[#111317]">{contextError}</p>
+              <div className="my-3 h-px w-full bg-[#C8CDD5]" />
+              <p className="text-xs leading-relaxed text-[#4E5562]">
+                您仍可通过顶部导航栏切换视图或浏览三视图参考对比。
               </p>
             </div>
           </div>

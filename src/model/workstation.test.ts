@@ -4,22 +4,26 @@ import {
   ATLAS_CROP_REGIONS,
   CABLE_ANCHORS,
   CAMERA_PRESETS,
+  CameraPresetId,
   DEFAULT_CRT_SCREEN_STATE,
   DISK_BOX_CABLE_SPINE,
   DISK_CARTRIDGES,
   KEYBOARD_CORD_SPINE,
+  MAX_ORBIT_POLAR_ANGLE,
   WORKSTATION_DIMS,
   applyKeyToCrtState,
   computeExplodedOffsets,
   computeLedPulseState,
+  computeResponsiveCameraFraming,
   generateCoiledCordPoints,
+  getViewportLayoutMode,
   toggleDiskSelection,
 } from './dimensions';
 import {
   generateBlenderPythonScript,
   getBlenderMaterialSpecs,
 } from '../blender/generateBlenderScript';
-import { KEYCAP_LEGEND_LIST } from '../scene/textures';
+import { KEYCAP_LEGEND_LIST, tokenizeSpineVerticalTitle } from '../scene/textures';
 
 test('desktop chassis and swivel stand align flush with zero floating gaps', () => {
   const desktopTopY = WORKSTATION_DIMS.desktop.baseY + WORKSTATION_DIMS.desktop.height;
@@ -33,6 +37,10 @@ test('desktop chassis and swivel stand align flush with zero floating gaps', () 
     WORKSTATION_DIMS.stand.neckHeight;
   assert.ok(WORKSTATION_DIMS.monitor.baseY < standTopY);
   assert.ok(WORKSTATION_DIMS.monitor.baseY > WORKSTATION_DIMS.stand.baseY);
+
+  // Monitor stays strictly narrower than the desktop chassis base while maximizing screen share
+  assert.ok(WORKSTATION_DIMS.monitor.width < WORKSTATION_DIMS.desktop.width);
+  assert.ok(WORKSTATION_DIMS.monitor.screenWidth / WORKSTATION_DIMS.monitor.width >= 0.84);
 });
 
 test('exploded offsets return zero displacement at t=0 and clean separation at t=1', () => {
@@ -293,4 +301,103 @@ test('20 dual-tier disk cartridges support clean mount, switch, and eject transi
   assert.equal(state.activeDiskIndex, null);
   assert.equal(state.statusText, 'DISK EJECT');
 });
+
+test('responsive camera framing keeps 3D workstation clear of overlays across split and stacked screens', () => {
+  assert.equal(getViewportLayoutMode(1600, 900), 'split');
+  assert.equal(getViewportLayoutMode(1024, 768), 'split');
+  assert.equal(getViewportLayoutMode(768, 900), 'stacked');
+  assert.equal(getViewportLayoutMode(420, 820), 'stacked');
+
+  // Wide 16:9 desktop preserves exact tuned preset framing
+  const wideHero = computeResponsiveCameraFraming('hero', 1600, 900);
+  assert.deepEqual(wideHero.position, CAMERA_PRESETS.hero.position);
+  assert.deepEqual(wideHero.target, CAMERA_PRESETS.hero.target);
+
+  // Narrower landscape split pulls camera back and shifts target X rightwards so model stays on left
+  const narrowSplitHero = computeResponsiveCameraFraming('hero', 1024, 768);
+  assert.ok(narrowSplitHero.position.z > CAMERA_PRESETS.hero.position.z);
+  assert.ok(narrowSplitHero.target.x > CAMERA_PRESETS.hero.target.x);
+
+  const narrowSplitCrt = computeResponsiveCameraFraming('crt', 1024, 768);
+  assert.ok(narrowSplitCrt.position.z > CAMERA_PRESETS.crt.position.z);
+
+  // Stacked portrait/mobile centers monitor & workstation in the upper half (lower target Y lifts model up)
+  const mobileHero = computeResponsiveCameraFraming('hero', 420, 820);
+  assert.ok(mobileHero.target.y < CAMERA_PRESETS.hero.target.y);
+  assert.ok(mobileHero.position.z > CAMERA_PRESETS.hero.position.z);
+
+  const mobileCrt = computeResponsiveCameraFraming('crt', 420, 820);
+  assert.equal(mobileCrt.target.x, 0);
+  assert.ok(mobileCrt.target.y < CAMERA_PRESETS.crt.target.y);
+});
+
+test('vertical disk spine tokenizer splits mixed CJK and ASCII titles for upright typesetting', () => {
+  for (const spec of DISK_CARTRIDGES) {
+    const tokens = tokenizeSpineVerticalTitle(spec.title);
+    assert.ok(tokens.length > 0, `expected non-empty tokens for ${spec.slotCode}`);
+    const totalUnits = tokens.reduce((sum, token) => sum + token.weight, 0);
+    assert.ok(
+      totalUnits >= 5 && totalUnits <= 12.5,
+      `${spec.slotCode} vertical weight ${totalUnits.toFixed(2)} out of readable range`,
+    );
+  }
+
+  const coffeeTokens = tokenizeSpineVerticalTitle('全套VI品牌 · ZRH COFFEE');
+  assert.deepEqual(
+    coffeeTokens.map((t) => [t.text, t.kind]),
+    [
+      ['全', 'cjk'],
+      ['套', 'cjk'],
+      ['VI', 'ascii'],
+      ['品', 'cjk'],
+      ['牌', 'cjk'],
+      ['·', 'dot'],
+      ['ZRH', 'ascii'],
+      ['COFFEE', 'ascii'],
+    ],
+  );
+});
+
+test('all camera presets and responsive framings stay within MAX_ORBIT_POLAR_ANGLE so transitions always converge', () => {
+  const computePolarAngle = (
+    pos: { x: number; y: number; z: number },
+    tgt: { x: number; y: number; z: number },
+  ) => {
+    const dx = pos.x - tgt.x;
+    const dy = pos.y - tgt.y;
+    const dz = pos.z - tgt.z;
+    const radius = Math.hypot(dx, dy, dz);
+    assert.ok(radius > 0.1, 'camera radius must be positive');
+    return Math.acos(Math.max(-1, Math.min(1, dy / radius)));
+  };
+
+  const presetIds = Object.keys(CAMERA_PRESETS) as CameraPresetId[];
+  const viewports: Array<[number, number]> = [
+    [1920, 1080],
+    [1440, 900],
+    [1280, 720],
+    [1024, 768],
+    [768, 900],
+    [420, 820],
+  ];
+
+  for (const id of presetIds) {
+    const base = CAMERA_PRESETS[id];
+    const basePhi = computePolarAngle(base.position, base.target);
+    assert.ok(
+      basePhi <= MAX_ORBIT_POLAR_ANGLE,
+      `base preset "${id}" polar angle ${basePhi.toFixed(4)} exceeds MAX_ORBIT_POLAR_ANGLE ${MAX_ORBIT_POLAR_ANGLE.toFixed(4)}`,
+    );
+
+    for (const [w, h] of viewports) {
+      const framing = computeResponsiveCameraFraming(id, w, h);
+      const phi = computePolarAngle(framing.position, framing.target);
+      assert.ok(
+        phi <= MAX_ORBIT_POLAR_ANGLE,
+        `preset "${id}" at ${w}x${h} polar angle ${phi.toFixed(4)} exceeds MAX_ORBIT_POLAR_ANGLE ${MAX_ORBIT_POLAR_ANGLE.toFixed(4)}`,
+      );
+    }
+  }
+});
+
 

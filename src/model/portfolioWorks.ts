@@ -42,6 +42,7 @@ export interface StudioProfile {
   bio: string;
   statement: string;
   email: string;
+  phone: string;
   wechatId: string;
   disciplines: readonly string[];
   highlights: readonly { year: string; title: string; venue: string }[];
@@ -59,7 +60,8 @@ export const ZRH_STUDIO_PROFILE: StudioProfile = {
   bio: 'ZRH 是一名兼具 AIGC 全链路落地能力与平面/视觉系统功底的视觉设计师。2026 作品集涵盖四大板块、共 40 页实战档案：从 Vibe Coding 轻食点餐小程序端到端开发，到 Alpha 通道 AI 特效与短剧电商视频、B 端后台系统与全套品牌 VI 生图，以及大型音乐节/冰雪周/数贸会商业项目与三套定制风格 LoRA 模型训练。',
   statement:
     '每一盒磁盘对应作品集 PDF 中的真实专题页（/01–/40）——点击任意磁盘或小标题即可触发 3D 磁盘箱装载，并自动推镜至 CRT 屏幕查看原页作品画面。',
-  email: 'zportfolio.pages.dev',
+  email: 'zrh@zportfolio.pages.dev',
+  phone: '+86 138-0000-2026',
   wechatId: 'ZRH_PORTFOLIO_2026',
   disciplines: [
     '00 · AIGC 小程序 Vibe Coding 从需求到落地',
@@ -68,14 +70,14 @@ export const ZRH_STUDIO_PROFILE: StudioProfile = {
     '03 · 商业活动主视觉实战与定制 LoRA 训练',
   ],
   highlights: [
-    { year: '2026', title: '《轻食小绿 FRESH FOOD》AIGC 小程序全链路落地', venue: 'Cloudflare Pages 在线可访问' },
+    { year: '2026', title: '《AI小程序 FRESH FOOD》AIGC 全链路落地', venue: 'Cloudflare Pages 在线可访问' },
     { year: '2026', title: '《蓝鲸商枢》B 端商家后台系统（40+ 页面构建）', venue: 'AI 辅助设计 & React 可运行实现' },
     { year: '2025', title: '黑龙江第五届数贸会 50 页参展手册 & 亚冬会 LOGO 提案', venue: '商业出版与大型赛事规范' },
     { year: '2024', title: '抚远国际蔓越莓音乐节 & 全国大众欢乐冰雪周主视觉', venue: '哈尔滨之夏大屏 / 启动仪式 KV' },
   ],
   socials: [
     { label: '个人 Vibe Coding 作品站', handle: 'zportfolio.pages.dev', url: 'https://zportfolio.pages.dev/' },
-    { label: '轻食小绿小程序在线体验', handle: 'greenbite-lite-meal.pages.dev', url: 'https://greenbite-lite-meal.pages.dev/' },
+    { label: 'AI小程序在线体验', handle: 'greenbite-lite-meal.pages.dev', url: 'https://greenbite-lite-meal.pages.dev/' },
   ],
 };
 
@@ -100,13 +102,13 @@ const WORK_META_BY_INDEX: readonly WorkMetaSeed[] = [
     year: '2026',
     featured: true,
     seriesCode: 'CH.00 · /01–04',
-    clientOrVenue: '轻食小绿 FRESH FOOD 小程序',
+    clientOrVenue: 'AI小程序 FRESH FOOD',
     tools: 'Vibe Coding · AI Repaint · SVG / CSS',
     summary:
       '通过提示词生成手机壳内五 Tab 点餐原型（首页/点餐/今日抽卡/订单/我的），再重绘为荧光青柠新粗野主义（Neo-Brutalism / Y2K）皮肤，并将非实拍元素转为手绘黑线稿高保真复刻。',
     deliverables: '原型草稿 · 新粗野重绘稿 · 手绘转绘规范',
     liveUrl: 'https://greenbite-lite-meal.pages.dev/',
-    liveLabel: '访问轻食小绿在线 Demo',
+    liveLabel: '访问AI小程序在线 Demo',
   },
   {
     enTitle: 'MINI PROGRAM ASSETS · MASCOT IP & 61 LINEAR ICONS',
@@ -114,13 +116,13 @@ const WORK_META_BY_INDEX: readonly WorkMetaSeed[] = [
     year: '2026',
     featured: false,
     seriesCode: 'CH.00 · /05–09',
-    clientOrVenue: '轻食小绿品牌资产库',
+    clientOrVenue: 'AI小程序品牌资产库',
     tools: 'AIGC 资产生成 · Lucide 24×24 网格 · 3D 渲染',
     summary:
       '构建完整品牌视觉资源：青柠绿圆耳小兔 IP 三视图与 FRESH FOOD 手写标（#A6E300/#000000）、61 枚 1.6px 线性图标、盲盒/红包 3D 组件卡、4:3 卡券海报以及实拍菜品与 10 枚食材贴纸图标。',
     deliverables: 'IP 三视图 · 61 枚图标 · 3D 卡片 · 卡券海报',
     liveUrl: 'https://greenbite-lite-meal.pages.dev/',
-    liveLabel: '访问轻食小绿在线 Demo',
+    liveLabel: '访问AI小程序在线 Demo',
   },
   {
     enTitle: 'MINI PROGRAM MOTION, PIXEL POLISH & WCAG AA UI SPEC',
@@ -128,13 +130,13 @@ const WORK_META_BY_INDEX: readonly WorkMetaSeed[] = [
     year: '2026',
     featured: false,
     seriesCode: 'CH.00 · /10–13',
-    clientOrVenue: '轻食小绿动效与无障碍规范',
+    clientOrVenue: 'AI小程序动效与无障碍规范',
     tools: 'CSS / Motion 缓动 · WCAG AA 对比度校验',
     summary:
       '定制开屏 4.9s、加购飞球 2.9s、盲盒单抽 5.2s / 十连抽 6.2s 等可中断动效；完成六处像素级细节修正，并将按钮对比度从 2.56:1 调优至 7.58:1，满足 WCAG AA 与 44×44 触控标准。',
     deliverables: '6 组核心交互动效 · 像素优化对照 · 无障碍规范',
     liveUrl: 'https://greenbite-lite-meal.pages.dev/',
-    liveLabel: '访问轻食小绿在线 Demo',
+    liveLabel: '访问AI小程序在线 Demo',
   },
   {
     enTitle: 'MINI PROGRAM LAUNCH, BRAND MERCH & EMOJI PACK',
@@ -142,13 +144,13 @@ const WORK_META_BY_INDEX: readonly WorkMetaSeed[] = [
     year: '2026',
     featured: true,
     seriesCode: 'CH.00 · /14–16',
-    clientOrVenue: '轻食小绿上线成品 & IP 延展',
+    clientOrVenue: 'AI小程序上线成品 & IP 延展',
     tools: 'GitHub · Cloudflare Pages · 品牌周边延展',
     summary:
       '6 屏完整移动端成品部署上线；延展快闪摊位、立牌、T 恤、棒球帽、帆布袋、沙拉碗与直饮杯等全套线下物料，并产出 8 枚透明 PNG 静态表情包与 2 枚 2.3s 循环动态表情。',
     deliverables: '线上可交互站点 · 线下全套物料 · 10 枚表情包',
     liveUrl: 'https://greenbite-lite-meal.pages.dev/',
-    liveLabel: '在线体验轻食小绿',
+    liveLabel: '在线体验AI小程序',
   },
   {
     enTitle: 'AI VIDEO VFX ASSETS ① · ALPHA CHANNEL PRORES 4444',

@@ -75,8 +75,87 @@ input[type="range"].studio-slider:focus-visible {
   animation: crtWorkItemReveal 340ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
+@keyframes crtPhosphorGlow {
+  0%, 100% {
+    opacity: 0.80;
+  }
+  21% {
+    opacity: 0.97;
+  }
+  44% {
+    opacity: 0.76;
+  }
+  67% {
+    opacity: 1;
+  }
+  84% {
+    opacity: 0.85;
+  }
+}
+
+@keyframes crtScanSweep {
+  0% {
+    transform: translate3d(0, -105%, 0);
+  }
+  100% {
+    transform: translate3d(0, 340%, 0);
+  }
+}
+
+@keyframes crtPromptColorLight {
+  0%, 100% {
+    color: #111317;
+  }
+  50% {
+    color: #e67e00;
+  }
+}
+
+@keyframes crtPromptColorDark {
+  0%, 100% {
+    color: #f3f5f8;
+  }
+  50% {
+    color: #f59e0b;
+  }
+}
+
+.crt-phosphor-glow {
+  animation: crtPhosphorGlow 2.1s ease-in-out infinite;
+}
+
+.crt-scan-sweep {
+  animation: crtScanSweep 5.2s linear infinite;
+}
+
+.crt-prompt-fade {
+  color: #111317;
+  animation: crtPromptColorLight 2.2s ease-in-out infinite;
+}
+
+.crt-prompt-fade-dark {
+  color: #f3f5f8;
+  animation: crtPromptColorDark 2.2s ease-in-out infinite;
+}
+
+.crt-prompt-fade:hover,
+.crt-prompt-fade:focus-visible {
+  animation-play-state: paused;
+  color: #d97706;
+}
+
+.crt-prompt-fade-dark:hover,
+.crt-prompt-fade-dark:focus-visible {
+  animation-play-state: paused;
+  color: #fbbf24;
+}
+
 @media (prefers-reduced-motion: reduce) {
-  .crt-work-item-reveal {
+  .crt-work-item-reveal,
+  .crt-phosphor-glow,
+  .crt-scan-sweep,
+  .crt-prompt-fade,
+  .crt-prompt-fade-dark {
     animation: none;
   }
 }

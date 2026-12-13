@@ -109,6 +109,38 @@ export interface ProceduralTexturePack {
   dispose: () => void;
 }
 
+export type SpineVerticalTokenKind = 'cjk' | 'ascii' | 'dot' | 'amp';
+
+export interface SpineVerticalToken {
+  text: string;
+  kind: SpineVerticalTokenKind;
+  weight: number;
+}
+
+/**
+ * Splits a mixed CJK / English / numeric cartridge title into upright vertical tokens:
+ * - Individual CJK characters / circled numerals stack top-to-bottom (weight 1.0)
+ * - Consecutive ASCII alphanumeric runs stay upright horizontally (tate-chū-yoko, weight 0.78)
+ * - Middle dots (`·`) and ampersands (`&`) become compact editorial separators
+ */
+export function tokenizeSpineVerticalTitle(title: string): SpineVerticalToken[] {
+  const tokens: SpineVerticalToken[] = [];
+  const pattern = /\s+|([A-Za-z0-9]+)|([·•])|(&)|(.)/gu;
+  for (const match of title.matchAll(pattern)) {
+    const [, ascii, dot, amp, single] = match;
+    if (ascii) {
+      tokens.push({ text: ascii, kind: 'ascii', weight: 0.78 });
+    } else if (dot) {
+      tokens.push({ text: '·', kind: 'dot', weight: 0.46 });
+    } else if (amp) {
+      tokens.push({ text: '&', kind: 'amp', weight: 0.68 });
+    } else if (single) {
+      tokens.push({ text: single, kind: 'cjk', weight: 1.0 });
+    }
+  }
+  return tokens;
+}
+
 /**
  * Converts a grayscale height ImageData into a crisp tangent-space RGB Normal Map
  * using finite differences so beveled ABS stipple and brushed steel catch specular light cleanly.
@@ -627,7 +659,7 @@ const CHAPTER_META: readonly {
     code: '00',
     title: 'AIGC小程序从需求到落地',
     en: 'AIGC Mini Program / Idea to Launch',
-    sub: '轻食小绿 · Vibe Coding · IP/61图标/动效/周边',
+    sub: 'AI小程序 · Vibe Coding · IP/61图标/动效/周边',
     slots: 'DSK 01–04',
     pages: '/01–16',
     accent: '#B5E638',
@@ -700,6 +732,14 @@ function drawCrtOverlayEffects(
 }
 
 function getActiveDiskPageUrl(state: CrtScreenState): { url: string; pageIdx: number; total: number } | null {
+  if (typeof state.activeCrtPageNumber === 'number' && state.activeCrtPageNumber >= 1 && state.activeCrtPageNumber <= 42) {
+    const padded = String(Math.floor(state.activeCrtPageNumber)).padStart(2, '0');
+    return {
+      url: `/assets/portfolio/page-${padded}.jpg`,
+      pageIdx: Math.floor(state.activeCrtPageNumber) - 1,
+      total: 42,
+    };
+  }
   if (state.activeDiskIndex === null) return null;
   const spec = DISK_CARTRIDGES[state.activeDiskIndex];
   if (!spec) return null;
@@ -713,7 +753,7 @@ function getActiveDiskPageUrl(state: CrtScreenState): { url: string; pageIdx: nu
 /**
  * Generates ZRH's authentic 2026 Portfolio CRT Display at native 2K (2048x1536):
  * - Idle state: ZRH VISUAL DESIGN PORTFOLIO 2026 cover + 4-chapter interactive index (PDF p.1–2)
- * - Active disk state: Renders the real 240 DPI extracted PDF page artwork edge-to-edge with crisp legibility
+ * - Active disk / synced HTML page state: Renders the real 240 DPI artwork page edge-to-edge with crisp legibility
  */
 function drawCrtScreenToCanvas(
   canvas: HTMLCanvasElement,
@@ -739,22 +779,21 @@ function drawCrtScreenToCanvas(
   ctx.fillStyle = bgGrad;
   ctx.fillRect(0, 0, w, h);
 
-  // Active Disk View: Display the mounted portfolio work's actual 240 DPI PDF artwork page
-  if (state.activeDiskIndex !== null) {
-    const spec = DISK_CARTRIDGES[state.activeDiskIndex];
-    const work = PORTFOLIO_WORKS[state.activeDiskIndex];
-    const pageInfo = getActiveDiskPageUrl(state);
-    if (spec && work && pageInfo) {
-      const frameX = 14;
-      const frameY = 28;
-      const frameW = w - 28;
-      const frameH = h - 56;
+  // Active Disk / Synced Page View: Display the mounted portfolio work's actual 240 DPI artwork page
+  const pageInfo = getActiveDiskPageUrl(state);
+  if (pageInfo) {
+    const spec = state.activeDiskIndex !== null ? DISK_CARTRIDGES[state.activeDiskIndex] : null;
+    const work = state.activeDiskIndex !== null ? PORTFOLIO_WORKS[state.activeDiskIndex] : null;
+    const frameX = 14;
+    const frameY = 28;
+    const frameW = w - 28;
+    const frameH = h - 56;
 
-      const loadedImg = previewImageCache.get(pageInfo.url);
-      if (loadedImg && loadedImg.complete && loadedImg.naturalWidth > 0) {
-        ctx.save();
-        ctx.fillStyle = '#0F1012';
-        ctx.fillRect(0, 0, w, h);
+    const loadedImg = previewImageCache.get(pageInfo.url);
+    if (loadedImg && loadedImg.complete && loadedImg.naturalWidth > 0) {
+      ctx.save();
+      ctx.fillStyle = '#0F1012';
+      ctx.fillRect(0, 0, w, h);
 
         const imgAspect = loadedImg.naturalWidth / loadedImg.naturalHeight;
         const boxAspect = frameW / frameH;
@@ -771,63 +810,64 @@ function drawCrtScreenToCanvas(
           drawX = frameX + (frameW - drawW) / 2;
         }
 
-        ctx.drawImage(loadedImg, drawX, drawY, drawW, drawH);
-        ctx.restore();
-      } else {
-        // Crisp fallback dossier plate while PDF preview JPEG finishes loading
-        ctx.save();
-        ctx.fillStyle = '#141416';
-        ctx.fillRect(frameX, frameY, frameW, frameH);
-        ctx.strokeStyle = '#EB6519';
-        ctx.lineWidth = 2;
-        ctx.strokeRect(frameX, frameY, frameW, frameH);
+      ctx.drawImage(loadedImg, drawX, drawY, drawW, drawH);
+      ctx.restore();
+      ctx.restore();
+      return;
+    } else if (spec && work) {
+      // Crisp fallback dossier plate while preview JPEG finishes loading
+      ctx.save();
+      ctx.fillStyle = '#141416';
+      ctx.fillRect(frameX, frameY, frameW, frameH);
+      ctx.strokeStyle = '#EB6519';
+      ctx.lineWidth = 2;
+      ctx.strokeRect(frameX, frameY, frameW, frameH);
 
-        ctx.fillStyle = '#E5A93C';
-        ctx.font = '800 58px "IBM Plex Mono", monospace';
-        ctx.textAlign = 'left';
-        ctx.textBaseline = 'top';
-        ctx.fillText(spec.chapterCode, frameX + 42, frameY + 46);
+      ctx.fillStyle = '#E5A93C';
+      ctx.font = '800 58px "IBM Plex Mono", monospace';
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'top';
+      ctx.fillText(spec.chapterCode, frameX + 42, frameY + 46);
 
-        ctx.fillStyle = '#F5F4F0';
-        ctx.font = '700 34px "Noto Sans SC", "PingFang SC", "Microsoft YaHei", sans-serif';
-        ctx.fillText(spec.title, frameX + 132, frameY + 54, frameW - 180);
+      ctx.fillStyle = '#F5F4F0';
+      ctx.font = '700 34px "Noto Sans SC", "PingFang SC", "Microsoft YaHei", sans-serif';
+      ctx.fillText(spec.title, frameX + 132, frameY + 54, frameW - 180);
 
-        ctx.fillStyle = '#9EA6B2';
-        ctx.font = '500 15px "IBM Plex Mono", monospace';
-        ctx.fillText(`${work.enTitle}  ·  ${work.seriesCode}`, frameX + 132, frameY + 102, frameW - 180);
+      ctx.fillStyle = '#9EA6B2';
+      ctx.font = '500 15px "IBM Plex Mono", monospace';
+      ctx.fillText(`${work.enTitle}  ·  ${work.seriesCode}`, frameX + 132, frameY + 102, frameW - 180);
 
-        ctx.fillStyle = 'rgba(235, 101, 25, 0.45)';
-        ctx.fillRect(frameX + 42, frameY + 148, frameW - 84, 2);
+      ctx.fillStyle = 'rgba(235, 101, 25, 0.45)';
+      ctx.fillRect(frameX + 42, frameY + 148, frameW - 84, 2);
 
-        ctx.fillStyle = '#D8DCE2';
-        ctx.font = '400 20px "Noto Sans SC", "PingFang SC", "Microsoft YaHei", sans-serif';
-        const summaryLines: string[] = [];
-        let line = '';
-        for (const ch of work.summary) {
-          const next = line + ch;
-          if (ctx.measureText(next).width > frameW - 100) {
-            summaryLines.push(line);
-            line = ch;
-          } else {
-            line = next;
-          }
+      ctx.fillStyle = '#D8DCE2';
+      ctx.font = '400 20px "Noto Sans SC", "PingFang SC", "Microsoft YaHei", sans-serif';
+      const summaryLines: string[] = [];
+      let line = '';
+      for (const ch of work.summary) {
+        const next = line + ch;
+        if (ctx.measureText(next).width > frameW - 100) {
+          summaryLines.push(line);
+          line = ch;
+        } else {
+          line = next;
         }
-        if (line) summaryLines.push(line);
-        summaryLines.slice(0, 5).forEach((ln, idx) => {
-          ctx.fillText(ln, frameX + 42, frameY + 186 + idx * 36);
-        });
-
-        ctx.fillStyle = '#7AB7B1';
-        ctx.font = '600 16px "IBM Plex Mono", monospace';
-        ctx.fillText(`TOOLS: ${work.tools}`, frameX + 42, frameY + 420, frameW - 84);
-        ctx.fillStyle = '#E5A93C';
-        ctx.fillText(`DELIVERABLES: ${work.deliverables}`, frameX + 42, frameY + 458, frameW - 84);
-        ctx.fillStyle = '#9EA6B2';
-        ctx.fillText('LOADING HIGH-RES PDF ARCHIVE PAGE...', frameX + 42, frameY + 540);
-        ctx.restore();
       }
+      if (line) summaryLines.push(line);
+      summaryLines.slice(0, 5).forEach((ln, idx) => {
+        ctx.fillText(ln, frameX + 42, frameY + 186 + idx * 36);
+      });
 
-      // Zero scanlines on mounted work pages — keep tiny PDF text 100% razor-sharp
+      ctx.fillStyle = '#7AB7B1';
+      ctx.font = '600 16px "IBM Plex Mono", monospace';
+      ctx.fillText(`TOOLS: ${work.tools}`, frameX + 42, frameY + 420, frameW - 84);
+      ctx.fillStyle = '#E5A93C';
+      ctx.fillText(`DELIVERABLES: ${work.deliverables}`, frameX + 42, frameY + 458, frameW - 84);
+      ctx.fillStyle = '#9EA6B2';
+      ctx.fillText('LOADING HIGH-RES ARCHIVE PAGE...', frameX + 42, frameY + 540);
+      ctx.restore();
+
+      // Zero scanlines on mounted work pages — keep tiny text 100% razor-sharp
       ctx.restore();
       return;
     }
@@ -1417,21 +1457,21 @@ function buildHardwareDecals(maxAnisotropy: number) {
   diskPort.ctx.lineTo(70, 68);
   diskPort.ctx.stroke();
 
-  // 5b) Front-left mid-tier divider badge ("TIER II : CH.02–03" / "TIER I : CH.00–01")
+  // 5b) Front-left mid-tier divider badge ("TIER I : CH.00–02" top / "TIER II : CH.02–03" bottom)
   const diskMidBadge = makeCanvas(320, 112);
   diskMidBadge.ctx.fillStyle = '#36322D';
   diskMidBadge.ctx.fillRect(0, 0, 320, 112);
   diskMidBadge.ctx.strokeStyle = '#8F846E';
   diskMidBadge.ctx.lineWidth = 4;
   diskMidBadge.ctx.strokeRect(3, 3, 314, 106);
-  diskMidBadge.ctx.fillStyle = '#7AB7B1';
+  diskMidBadge.ctx.fillStyle = '#E5A93C';
   diskMidBadge.ctx.font = '700 18px "IBM Plex Mono", monospace';
   diskMidBadge.ctx.textAlign = 'left';
   diskMidBadge.ctx.textBaseline = 'middle';
-  diskMidBadge.ctx.fillText('TIER II : CH.02–03 (11–20)', 14, 36, 292);
-  diskMidBadge.ctx.fillStyle = '#E5A93C';
+  diskMidBadge.ctx.fillText('TIER I  : CH.00–02 (01–10)', 14, 36, 292);
+  diskMidBadge.ctx.fillStyle = '#7AB7B1';
   diskMidBadge.ctx.font = '600 18px "IBM Plex Mono", monospace';
-  diskMidBadge.ctx.fillText('TIER I  : CH.00–01 (01–10)', 14, 76, 292);
+  diskMidBadge.ctx.fillText('TIER II : CH.02–03 (11–20)', 14, 76, 292);
 
   // 6) Control bank micro-label silkscreen strips (Tier 1: 01..10, Tier 2: 11..20)
   const buildDiskControlStrip = (startSlot: number) => {
@@ -1455,7 +1495,8 @@ function buildHardwareDecals(maxAnisotropy: number) {
   const ctrlStripLower = buildDiskControlStrip(1);
   const ctrlStripUpper = buildDiskControlStrip(11);
 
-  // 7) 20 Individual High-Resolution Vertical Cartridge Spine Labels (aspect-matched 144x760)
+  // 7) 20 Individual High-Resolution Vertical Cartridge Spine Labels
+  // Aspect-matched to physical 3D plane (0.17136 x 1.14 -> 160x1064 logical @ 2x = 320x2128px)
   const chapterBandPalette: Record<PortfolioChapterCode, { bg: string; fg: string }> = {
     '00': { bg: '#232C14', fg: '#C8F24B' },
     '01': { bg: '#381B0C', fg: '#F79D4C' },
@@ -1464,64 +1505,100 @@ function buildHardwareDecals(maxAnisotropy: number) {
   };
 
   const diskSpineTextures: THREE.CanvasTexture[] = DISK_CARTRIDGES.map((spec) => {
-    const sp = makeCanvas(144, 760);
+    const logicalW = 160;
+    const logicalH = 1064;
+    const dpiScale = 2;
+    const sp = makeCanvas(logicalW * dpiScale, logicalH * dpiScale);
     const sctx = sp.ctx;
+    sctx.scale(dpiScale, dpiScale);
 
     // Multi-stop vertical gradient matching each chapter's vintage matte paper label palette
-    const grad = sctx.createLinearGradient(0, 0, 0, 760);
+    const grad = sctx.createLinearGradient(0, 0, 0, logicalH);
     grad.addColorStop(0, spec.spineTopHex);
     grad.addColorStop(0.5, spec.spineMidHex);
     grad.addColorStop(1, spec.spineBotHex);
     sctx.fillStyle = grad;
-    sctx.fillRect(0, 0, 144, 760);
+    sctx.fillRect(0, 0, logicalW, logicalH);
 
     // Subtle paper grain & printed border
     sctx.fillStyle = 'rgba(255,255,255,0.16)';
-    sctx.fillRect(10, 16, 124, 728);
-    sctx.strokeStyle = 'rgba(30,26,20,0.42)';
+    sctx.fillRect(10, 14, logicalW - 20, logicalH - 28);
+    sctx.strokeStyle = 'rgba(30,26,20,0.44)';
     sctx.lineWidth = 4;
-    sctx.strokeRect(8, 12, 128, 736);
+    sctx.strokeRect(8, 12, logicalW - 16, logicalH - 24);
 
     // Chapter header band at top + bottom serial/page band
     const band = chapterBandPalette[spec.chapterCode];
     sctx.fillStyle = band.bg;
-    sctx.fillRect(10, 14, 124, 52);
+    sctx.fillRect(10, 14, logicalW - 20, 62);
     sctx.fillStyle = spec.hasHeaderBand ? '#EB6519' : band.fg;
-    sctx.fillRect(10, 66, 124, 6);
+    sctx.fillRect(10, 76, logicalW - 20, 7);
 
-    sctx.fillStyle = 'rgba(28,25,22,0.82)';
-    sctx.fillRect(10, 694, 124, 52);
+    sctx.fillStyle = 'rgba(28,25,22,0.84)';
+    sctx.fillRect(10, logicalH - 82, logicalW - 20, 68);
 
     // Chapter & slot marker at top
+    const centerX = logicalW / 2;
     sctx.fillStyle = band.fg;
-    sctx.font = '800 22px "IBM Plex Mono", monospace';
+    sctx.font = '800 28px "IBM Plex Mono", monospace';
     sctx.textAlign = 'center';
     sctx.textBaseline = 'middle';
-    sctx.fillText(`CH.${spec.chapterCode}`, 72, 41);
+    sctx.fillText(`CH.${spec.chapterCode}`, centerX, 46);
 
-    // Vertical rotated Chinese / English project title down the spine
-    sctx.save();
-    sctx.translate(72, 384);
-    sctx.rotate(Math.PI / 2);
+    // Upright vertical Chinese / English project title down the spine (large & bold)
+    const tokens = tokenizeSpineVerticalTitle(spec.title);
+    const totalUnits = tokens.reduce((sum, token) => sum + token.weight, 0);
+    const zoneTopY = 98;
+    const zoneBottomY = logicalH - 96;
+    const zoneH = zoneBottomY - zoneTopY; // 870px
+    const unitSize = Math.min(92, zoneH / Math.max(totalUnits, 7.6));
+    const cjkFontSize = Math.round(unitSize * 0.88); // 68px..81px crisp upright CJK
+    const baseAsciiSize = Math.round(cjkFontSize * 0.72); // 49px..58px for 1-2 char tokens
+    const maxAsciiWidth = 118;
+
+    let cursorY = (zoneTopY + zoneBottomY) / 2 - (totalUnits * unitSize) / 2;
     sctx.fillStyle = spec.textHex;
-    sctx.font =
-      spec.title.length > 12
-        ? '700 31px "Noto Sans SC", "PingFang SC", "Microsoft YaHei", sans-serif'
-        : '700 36px "Noto Sans SC", "PingFang SC", "Microsoft YaHei", sans-serif';
     sctx.textAlign = 'center';
     sctx.textBaseline = 'middle';
-    sctx.fillText(spec.title, 0, 0, 560);
-    sctx.restore();
+
+    for (const token of tokens) {
+      const slotH = token.weight * unitSize;
+      const cy = cursorY + slotH * 0.5;
+
+      if (token.kind === 'dot') {
+        sctx.beginPath();
+        sctx.arc(centerX, cy, Math.max(4.5, unitSize * 0.068), 0, Math.PI * 2);
+        sctx.fill();
+      } else if (token.kind === 'amp') {
+        const ampSize = Math.round(cjkFontSize * 0.68);
+        sctx.font = `800 ${ampSize}px "IBM Plex Mono", "Noto Sans SC", sans-serif`;
+        sctx.fillText('&', centerX, cy);
+      } else if (token.kind === 'ascii') {
+        let asciiSize = baseAsciiSize;
+        sctx.font = `800 ${asciiSize}px "IBM Plex Mono", "Noto Sans SC", sans-serif`;
+        const measured = sctx.measureText(token.text).width;
+        if (measured > maxAsciiWidth) {
+          asciiSize = Math.max(24, Math.floor((asciiSize * maxAsciiWidth) / measured));
+          sctx.font = `800 ${asciiSize}px "IBM Plex Mono", "Noto Sans SC", sans-serif`;
+        }
+        sctx.fillText(token.text, centerX, cy);
+      } else {
+        sctx.font = `800 ${cjkFontSize}px "Noto Sans SC", "PingFang SC", "Microsoft YaHei", sans-serif`;
+        sctx.fillText(token.text, centerX, cy);
+      }
+
+      cursorY += slotH;
+    }
 
     // Bottom metallic serial + PDF page reference
     sctx.fillStyle = '#EFE7D6';
-    sctx.font = '700 15px "IBM Plex Mono", monospace';
+    sctx.font = '700 18px "IBM Plex Mono", monospace';
     sctx.textAlign = 'center';
     sctx.textBaseline = 'middle';
-    sctx.fillText(spec.slotCode, 72, 711);
+    sctx.fillText(spec.slotCode, centerX, logicalH - 60);
     sctx.fillStyle = '#E5A93C';
-    sctx.font = '600 14px "IBM Plex Mono", monospace';
-    sctx.fillText(spec.pageRef, 72, 732);
+    sctx.font = '600 16px "IBM Plex Mono", monospace';
+    sctx.fillText(spec.pageRef, centerX, logicalH - 34);
 
     return configureTexture(new THREE.CanvasTexture(sp.canvas), maxAnisotropy, true);
   });

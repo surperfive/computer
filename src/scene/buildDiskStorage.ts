@@ -283,25 +283,25 @@ export function buildDiskStorageUnit(ctx: DiskStorageBuildContext): DiskStorageH
   const tierSpecs = [
     {
       tierIdx: 0,
-      startSlotIdx: 0,
+      startSlotIdx: 10,
       ctrlMinY: baseY + botWallH, // 0.22
       ctrlMaxY: baseY + 0.52, // 0.64
       shelfCenterY: baseY + 0.55, // 0.67
       shelfH: 0.06,
       bayMinY: baseY + 0.58, // 0.70
       bayMaxY: baseY + 2.02, // 2.14 (bayH = 1.44)
-      stripTex: textures.diskControlStrip,
+      stripTex: textures.diskControlStripUpper,
     },
     {
       tierIdx: 1,
-      startSlotIdx: 10,
+      startSlotIdx: 0,
       ctrlMinY: baseY + 2.12, // 2.24
       ctrlMaxY: baseY + 2.54, // 2.66
       shelfCenterY: baseY + 2.57, // 2.69
       shelfH: 0.06,
       bayMinY: baseY + 2.60, // 2.72
       bayMaxY: baseY + 4.04, // 4.16 (bayH = 1.44)
-      stripTex: textures.diskControlStripUpper,
+      stripTex: textures.diskControlStrip,
     },
   ] as const;
 

@@ -78,6 +78,7 @@ export interface WorkstationHandle {
     controlId: HardwareControlId;
     togglePower?: boolean;
     mounted?: boolean;
+    pageDelta?: -1 | 1;
   };
   triggerDiskByIndex: (diskIndex: number) => {
     diskIndex: number;
@@ -86,6 +87,7 @@ export interface WorkstationHandle {
     title: string;
   };
   setActiveDiskPageIndex: (pageIndex: number) => void;
+  setCrtPageNumber: (pageNumber: number | null) => void;
   stepInteractions: (dt: number) => boolean;
   getTriangleCount: () => number;
   dispose: () => void;
@@ -301,7 +303,11 @@ export function buildRetroWorkstation(
     }),
   );
 
-  // CRT Phosphor & Outer Glass (true-color toneMapped=false display + anti-reflective glass so text never blooms or blurs)
+  // CRT Phosphor & Outer Glass (true-color toneMapped=false display + custom GLSL electron-beam shader)
+  const crtShaderUniforms = {
+    uCrtTime: { value: 0 },
+    uCrtPowered: { value: 1 },
+  };
   const matCrtScreen = trackMat(
     new THREE.MeshBasicMaterial({
       color: 0xf7f7f7,
@@ -309,19 +315,67 @@ export function buildRetroWorkstation(
       toneMapped: false,
     }),
   );
+  matCrtScreen.onBeforeCompile = (shader) => {
+    shader.uniforms.uCrtTime = crtShaderUniforms.uCrtTime;
+    shader.uniforms.uCrtPowered = crtShaderUniforms.uCrtPowered;
+    shader.fragmentShader = shader.fragmentShader
+      .replace(
+        '#include <map_pars_fragment>',
+        `#include <map_pars_fragment>
+        uniform float uCrtTime;
+        uniform float uCrtPowered;`,
+      )
+      .replace(
+        '#include <map_fragment>',
+        `#ifdef USE_MAP
+          vec2 crtCentered = vMapUv - vec2(0.5);
+          float crtR2 = dot(crtCentered, crtCentered);
+          vec2 crtWarpUv = clamp(vMapUv + crtCentered * crtR2 * 0.055, vec2(0.002), vec2(0.998));
+          float hSyncTwitch = smoothstep(0.96, 1.0, sin(uCrtTime * 1.35 + sin(uCrtTime * 4.7))) * sin(crtWarpUv.y * 42.0 + uCrtTime * 29.0) * 0.00055 * uCrtPowered;
+          crtWarpUv.x = clamp(crtWarpUv.x + hSyncTwitch, 0.002, 0.998);
+          float rgbSplit = (0.0006 + crtR2 * 0.0022) * uCrtPowered;
+          float crtR = texture2D(map, clamp(crtWarpUv + vec2(rgbSplit, 0.0), vec2(0.001), vec2(0.999))).r;
+          float crtG = texture2D(map, crtWarpUv).g;
+          float crtB = texture2D(map, clamp(crtWarpUv - vec2(rgbSplit, 0.0), vec2(0.001), vec2(0.999))).b;
+          vec4 sampledDiffuseColor = vec4(crtR, crtG, crtB, texture2D(map, crtWarpUv).a);
+
+          float scanline = mix(1.0, 0.91 + 0.09 * sin(crtWarpUv.y * 560.0 * 3.14159265), uCrtPowered);
+          float triadPhase = fract(crtWarpUv.x * 220.0);
+          vec3 grille = mix(
+            vec3(1.0),
+            vec3(
+              0.95 + 0.12 * smoothstep(0.0, 0.34, 1.0 - abs(triadPhase - 0.17) * 3.0),
+              0.95 + 0.12 * smoothstep(0.0, 0.34, 1.0 - abs(triadPhase - 0.50) * 3.0),
+              0.95 + 0.12 * smoothstep(0.0, 0.34, 1.0 - abs(triadPhase - 0.83) * 3.0)
+            ),
+            0.55 * uCrtPowered
+          );
+
+          float beamPos = fract(-uCrtTime * 0.21);
+          float distBehindBeam = fract(crtWarpUv.y - beamPos);
+          float beamLead = exp(-distBehindBeam * 90.0) * 0.085;
+          float beamTail = exp(-distBehindBeam * 14.0) * 0.032;
+          float beamGlow = (beamLead + beamTail) * uCrtPowered;
+
+          float vig = 1.0 - smoothstep(0.18, 0.56, crtR2) * 0.22;
+          vec3 crtRgb = sampledDiffuseColor.rgb * scanline * grille * vig + sampledDiffuseColor.rgb * beamGlow + vec3(0.018, 0.013, 0.008) * beamLead;
+          diffuseColor *= vec4(crtRgb, sampledDiffuseColor.a);
+        #endif`,
+      );
+  };
 
   const matCrtGlassCover = trackMat(
     new THREE.MeshPhysicalMaterial({
-      color: 0x050709,
-      roughness: 0.08,
+      color: 0x070a0d,
+      roughness: 0.06,
       metalness: 0.0,
-      clearcoat: 0.45,
-      clearcoatRoughness: 0.06,
-      ior: 1.45,
-      reflectivity: 0.35,
-      envMapIntensity: 0.32,
+      clearcoat: 0.88,
+      clearcoatRoughness: 0.05,
+      ior: 1.48,
+      reflectivity: 0.68,
+      envMapIntensity: 0.68,
       transparent: true,
-      opacity: isSoftwareGl ? 0.02 : 0.028,
+      opacity: isSoftwareGl ? 0.045 : 0.075,
       depthWrite: false,
     }),
   );
@@ -485,18 +539,21 @@ export function buildRetroWorkstation(
   // ============================================================================
   const monCenterY = D.monitor.baseY + D.monitor.height / 2;
   const monFrontCenterZ = D.monitor.frontFaceZ - D.monitor.frontDepth / 2;
+  const screenY = monCenterY + D.monitor.screenOffsetY;
+  const screenW = D.monitor.screenWidth;
+  const screenH = D.monitor.screenHeight;
 
-  // Hollow beveled outer bezel
+  // Hollow beveled outer bezel (slimmed borders so the CRT screen dominates the front face)
   const bezelGeo = trackGeo(
     createHollowBezelGeometry(
       D.monitor.width,
       D.monitor.height,
-      3.56,
-      2.68,
+      screenW + 0.20,
+      screenH + 0.20,
       D.monitor.frontDepth,
-      0.16,
+      D.monitor.screenOffsetY,
       0.14,
-      0.16,
+      0.14,
       0.06,
     ),
   );
@@ -504,30 +561,51 @@ export function buildRetroWorkstation(
 
   // Stepped inner recessed CRT bezel surround (gives realistic depth shadow around screen)
   const innerSurroundGeo = trackGeo(
-    createHollowBezelGeometry(3.72, 2.86, 3.36, 2.52, 0.24, 0, 0.14, 0.16, 0.03),
+    createHollowBezelGeometry(
+      screenW + 0.38,
+      screenH + 0.38,
+      screenW + 0.06,
+      screenH + 0.06,
+      0.24,
+      0,
+      0.14,
+      0.14,
+      0.03,
+    ),
   );
   addMesh(parts.monitorBezel, innerSurroundGeo, matAbsDarker, [
     0,
-    monCenterY + 0.16,
+    screenY,
     D.monitor.frontFaceZ - 0.18,
   ]);
 
   // Dark inner CRT masking rim
   const maskRimGeo = trackGeo(
-    createHollowBezelGeometry(3.52, 2.66, 3.28, 2.44, 0.16, 0, 0.14, 0.14, 0.02),
+    createHollowBezelGeometry(
+      screenW + 0.22,
+      screenH + 0.22,
+      screenW,
+      screenH,
+      0.16,
+      0,
+      0.14,
+      0.14,
+      0.02,
+    ),
   );
   addMesh(parts.monitorBezel, maskRimGeo, matDarkTrim, [
     0,
-    monCenterY + 0.16,
+    screenY,
     D.monitor.frontFaceZ - 0.26,
   ]);
 
   // Top-left "AIGC WORKSTATION" print
+  const topLabelY = monCenterY + D.monitor.height / 2 - 0.15;
   addMesh(
     parts.monitorBezel,
-    trackGeo(new THREE.PlaneGeometry(1.18, 0.15)),
+    trackGeo(new THREE.PlaneGeometry(1.18, 0.14)),
     matDecalMonTopLeft,
-    [-1.42, monCenterY + D.monitor.height / 2 - 0.22, D.monitor.frontFaceZ + 0.006],
+    [-1.66, topLabelY, D.monitor.frontFaceZ + 0.006],
     [0, 0, 0],
     false,
   );
@@ -535,16 +613,16 @@ export function buildRetroWorkstation(
   // Top-right small dark diagonal stripe badge (////)
   addMesh(
     parts.monitorBezel,
-    trackGeo(createBeveledBoxGeometry(0.32, 0.13, 0.03, 0.02, 0.008, 2)),
+    trackGeo(createBeveledBoxGeometry(0.32, 0.12, 0.03, 0.02, 0.008, 2)),
     matDarkTrim,
-    [1.82, monCenterY + D.monitor.height / 2 - 0.22, D.monitor.frontFaceZ - 0.005],
+    [2.04, topLabelY, D.monitor.frontFaceZ - 0.005],
   );
   for (let i = 0; i < 4; i++) {
     addMesh(
       parts.monitorBezel,
-      trackGeo(new THREE.BoxGeometry(0.026, 0.09, 0.015)),
+      trackGeo(new THREE.BoxGeometry(0.026, 0.085, 0.015)),
       matAbsPrimary,
-      [1.73 + i * 0.056, monCenterY + D.monitor.height / 2 - 0.22, D.monitor.frontFaceZ + 0.01],
+      [1.95 + i * 0.056, topLabelY, D.monitor.frontFaceZ + 0.01],
       [0, 0, -0.22],
       false,
     );
@@ -555,7 +633,7 @@ export function buildRetroWorkstation(
     parts.monitorBezel,
     trackGeo(new THREE.PlaneGeometry(0.34, 0.17)),
     matDecalIbmFront,
-    [-1.76, D.monitor.baseY + 0.26, D.monitor.frontFaceZ + 0.008],
+    [-1.98, D.monitor.baseY + 0.25, D.monitor.frontFaceZ + 0.008],
     [0, 0, 0],
     false,
   );
@@ -565,86 +643,124 @@ export function buildRetroWorkstation(
     parts.monitorBezel,
     trackGeo(createBeveledBoxGeometry(1.48, 0.21, 0.04, 0.02, 0.01, 2)),
     matAbsDarker,
-    [-0.22, D.monitor.baseY + 0.25, D.monitor.frontFaceZ - 0.004],
+    [-0.32, D.monitor.baseY + 0.24, D.monitor.frontFaceZ - 0.004],
   );
   addMesh(
     parts.monitorBezel,
     trackGeo(new THREE.PlaneGeometry(1.42, 0.18)),
     matDecalMonPlaque,
-    [-0.22, D.monitor.baseY + 0.25, D.monitor.frontFaceZ + 0.018],
+    [-0.32, D.monitor.baseY + 0.24, D.monitor.frontFaceZ + 0.018],
     [0, 0, 0],
     false,
   );
 
-  // Bottom-right monitor brightness/contrast dials + power button + LED
-  const ctrlY = D.monitor.baseY + 0.25;
+  // Bottom-right monitor dual tactile page-turn buttons (Prev ◀ / Next ▶) + center status LED
+  const ctrlY = D.monitor.baseY + 0.24;
+  const ctrlCenterX = 1.54;
+  const monPageBtnBaseZ = D.monitor.frontFaceZ + 0.032;
+
+  // Recessed warm-beige control bezel plate
   addMesh(
     parts.monitorBezel,
     trackGeo(createBeveledBoxGeometry(0.95, 0.2, 0.05, 0.02, 0.01, 2)),
     matAbsDarker,
-    [1.36, ctrlY, D.monitor.frontFaceZ - 0.012],
+    [ctrlCenterX, ctrlY, D.monitor.frontFaceZ - 0.012],
   );
-  const knobGeo = trackGeo(new THREE.CylinderGeometry(0.06, 0.065, 0.08, 18));
-  knobGeo.rotateX(Math.PI / 2);
-  const monKnobMesh = registerControlMesh(
-    addMesh(parts.monitorBezel, knobGeo, matAbsPrimary, [1.05, ctrlY, D.monitor.frontFaceZ + 0.015]),
-    'monKnob',
-  );
-  // Tactile indicator notch on rotary brightness dial so rotation is clearly visible
-  const knobMarkMesh = addMesh(
+  // Crisp dark switch well framing both buttons and center LED
+  addMesh(
     parts.monitorBezel,
-    trackGeo(new THREE.BoxGeometry(0.016, 0.042, 0.016)),
-    matDarkTrim,
-    [0, 0.025, 0.042],
+    trackGeo(new THREE.BoxGeometry(0.84, 0.146, 0.016)),
+    matRecessShadow,
+    [ctrlCenterX, ctrlY, D.monitor.frontFaceZ + 0.008],
     [0, 0, 0],
     false,
   );
-  monKnobMesh.add(knobMarkMesh);
 
-  const monContrastBaseZ = D.monitor.frontFaceZ + 0.018;
-  const monContrastMesh = registerControlMesh(
+  const createPageArrowGeometry = (direction: -1 | 1): THREE.ExtrudeGeometry => {
+    const shape = new THREE.Shape();
+    if (direction === -1) {
+      shape.moveTo(-0.044, 0);
+      shape.lineTo(0.036, 0.036);
+      shape.lineTo(0.036, -0.036);
+      shape.closePath();
+    } else {
+      shape.moveTo(0.044, 0);
+      shape.lineTo(-0.036, -0.036);
+      shape.lineTo(-0.036, 0.036);
+      shape.closePath();
+    }
+    const geo = new THREE.ExtrudeGeometry(shape, {
+      depth: 0.008,
+      bevelEnabled: true,
+      bevelThickness: 0.002,
+      bevelSize: 0.002,
+      bevelSegments: 2,
+    });
+    geo.computeVertexNormals();
+    return trackGeo(geo);
+  };
+
+  const pageBtnGeo = trackGeo(createBeveledBoxGeometry(0.365, 0.124, 0.052, 0.014, 0.007, 2));
+
+  // Left (Previous Page ◀) tactile button
+  const monPagePrevMesh = registerControlMesh(
     addMesh(
       parts.monitorBezel,
-      trackGeo(createBeveledBoxGeometry(0.16, 0.11, 0.07, 0.015, 0.008, 2)),
+      pageBtnGeo,
       matAbsPrimary,
-      [1.32, ctrlY, monContrastBaseZ],
+      [ctrlCenterX - 0.222, ctrlY, monPageBtnBaseZ],
     ),
-    'monContrast',
+    'monPagePrev',
   );
   registerControlMesh(
     addMesh(
-      parts.monitorBezel,
-      trackGeo(new THREE.BoxGeometry(0.28, 0.045, 0.02)),
+      monPagePrevMesh,
+      createPageArrowGeometry(-1),
       matDarkTrim,
-      [1.64, ctrlY + 0.02, D.monitor.frontFaceZ + 0.012],
-    ),
-    'monPower',
-  );
-  const monPowerSliderMesh = registerControlMesh(
-    addMesh(
-      parts.monitorBezel,
-      trackGeo(createBeveledBoxGeometry(0.11, 0.046, 0.036, 0.008, 0.004, 2)),
-      matAbsDarker,
-      [1.69, ctrlY + 0.02, D.monitor.frontFaceZ + 0.022],
+      [-0.004, 0, 0.025],
       [0, 0, 0],
       false,
     ),
-    'monPower',
+    'monPagePrev',
   );
+
+  // Right (Next Page ▶) tactile button
+  const monPageNextMesh = registerControlMesh(
+    addMesh(
+      parts.monitorBezel,
+      pageBtnGeo,
+      matAbsPrimary,
+      [ctrlCenterX + 0.222, ctrlY, monPageBtnBaseZ],
+    ),
+    'monPageNext',
+  );
+  registerControlMesh(
+    addMesh(
+      monPageNextMesh,
+      createPageArrowGeometry(1),
+      matDarkTrim,
+      [0.004, 0, 0.025],
+      [0, 0, 0],
+      false,
+    ),
+    'monPageNext',
+  );
+
+  // Centered slim vertical green power/ready status LED between the two page buttons
   addMesh(
     parts.monitorBezel,
-    trackGeo(new THREE.BoxGeometry(0.055, 0.032, 0.02)),
+    trackGeo(new THREE.BoxGeometry(0.024, 0.072, 0.018)),
     matLedMonitorGreen,
-    [1.64, ctrlY - 0.04, D.monitor.frontFaceZ + 0.014],
+    [ctrlCenterX, ctrlY, D.monitor.frontFaceZ + 0.014],
     [0, 0, 0],
     false,
   );
   haloMeshes.push(
     addMesh(
       parts.monitorBezel,
-      trackGeo(new THREE.PlaneGeometry(0.13, 0.085)),
+      trackGeo(new THREE.PlaneGeometry(0.075, 0.12)),
       matHaloMonitor,
-      [1.64, ctrlY - 0.04, D.monitor.frontFaceZ + 0.027],
+      [ctrlCenterX, ctrlY, D.monitor.frontFaceZ + 0.025],
       [0, 0, 0],
       false,
     ),
@@ -670,14 +786,13 @@ export function buildRetroWorkstation(
   // ============================================================================
   // 4. CURVED CRT PHOSPHOR SCREEN & OUTER GLASS
   // ============================================================================
-  const screenY = monCenterY + 0.16;
   const screenZ = D.monitor.frontFaceZ - 0.34;
 
-  const crtPhosphorGeo = trackGeo(createCurvedCrtGeometry(3.38, 2.52, 0.13, 24, 18));
+  const crtPhosphorGeo = trackGeo(createCurvedCrtGeometry(screenW + 0.10, screenH + 0.08, 0.20, 28, 22));
   const phosphorMesh = addMesh(parts.crtGlass, crtPhosphorGeo, matCrtScreen, [0, screenY, screenZ], [0, 0, 0], false);
   phosphorMesh.userData.isCrtScreen = true;
 
-  const crtGlassGeo = trackGeo(createCurvedCrtGeometry(3.40, 2.54, 0.145, 24, 18));
+  const crtGlassGeo = trackGeo(createCurvedCrtGeometry(screenW + 0.12, screenH + 0.10, 0.215, 28, 22));
   const glassMesh = addMesh(
     parts.crtGlass,
     crtGlassGeo,
@@ -708,11 +823,11 @@ export function buildRetroWorkstation(
   const crtRings = [
     { z: seamZ - 0.02, w: D.monitor.width - 0.04, h: D.monitor.height - 0.04, cy: monCenterY, r: 0.14 },
     { z: seamZ - 0.25, w: D.monitor.width - 0.12, h: D.monitor.height - 0.12, cy: monCenterY, r: 0.16 },
-    { z: seamZ - D.monitor.rearMidDepth, w: 3.45, h: 2.95, cy: monCenterY - 0.14, r: 0.22 },
+    { z: seamZ - D.monitor.rearMidDepth, w: 3.74, h: 3.12, cy: monCenterY - 0.14, r: 0.22 },
     { z: backFaceZ + 0.18, w: D.monitor.rearBackWidth + 0.08, h: D.monitor.rearBackHeight + 0.08, cy: monCenterY - 0.22, r: 0.22 },
     { z: backFaceZ, w: D.monitor.rearBackWidth - 0.1, h: D.monitor.rearBackHeight - 0.1, cy: monCenterY - 0.22, r: 0.16 },
     // Flat back-rim flange so the perforated center panel seats flush with zero curved-corner Z-fighting
-    { z: backFaceZ, w: 2.60, h: 2.52, cy: monCenterY - 0.22, r: 0.08 },
+    { z: backFaceZ, w: 2.76, h: 2.60, cy: monCenterY - 0.22, r: 0.08 },
   ];
 
   const sideWinMinY = monCenterY - 0.90;
@@ -721,7 +836,7 @@ export function buildRetroWorkstation(
   const sideVMax = 0.92;
   const topVMin = 0.30;
   const topVMax = 0.72;
-  const topHalfW = 1.10;
+  const topHalfW = 1.18;
 
   const crtShellGeo = trackGeo(
     createLoftedCrtShellGeometry(crtRings, 5, {
@@ -888,10 +1003,10 @@ export function buildRetroWorkstation(
   const screwGeo = trackGeo(new THREE.CylinderGeometry(0.055, 0.055, 0.06, 14));
   screwGeo.rotateX(Math.PI / 2);
   const screwCoords: [number, number, number][] = [
-    [-1.32, monCenterY + 0.96, backFaceZ + 0.04],
-    [1.32, monCenterY + 0.96, backFaceZ + 0.04],
-    [-1.32, monCenterY - 1.24, backFaceZ + 0.04],
-    [1.32, monCenterY - 1.24, backFaceZ + 0.04],
+    [-1.42, monCenterY + 1.00, backFaceZ + 0.04],
+    [1.42, monCenterY + 1.00, backFaceZ + 0.04],
+    [-1.42, monCenterY - 1.28, backFaceZ + 0.04],
+    [1.42, monCenterY - 1.28, backFaceZ + 0.04],
     [-0.95, monCenterY - 0.65, backFaceZ + 0.02],
     [0.95, monCenterY - 0.65, backFaceZ + 0.02],
   ];
@@ -1848,8 +1963,8 @@ export function buildRetroWorkstation(
   let promptPresetIdx = 0;
 
   const activeKeyPresses = new Map<number, number>();
-  let monKnobTarget = 0;
-  let monContrastPress = 0;
+  let monPagePrevPress = 0;
+  let monPageNextPress = 0;
   let monSideRockerTarget = 0;
   let floppyLatchTarget = 0;
   let desktopTurboPress = 0;
@@ -1958,30 +2073,30 @@ export function buildRetroWorkstation(
     const nowSec = performance.now() / 1000;
     boostUntilSec = nowSec + 1.35;
 
-    if (controlId === 'monPower' || controlId === 'rearPsuSwitch') {
+    if (controlId === 'rearPsuSwitch') {
       return { controlId, togglePower: true };
     }
 
-    if (controlId === 'monKnob') {
-      monKnobTarget += Math.PI / 3;
+    if (controlId === 'monPagePrev') {
+      monPagePrevPress = 1.0;
+      monPagePrevMesh.position.z = monPageBtnBaseZ - 0.024;
       crtState = {
         ...crtState,
-        brightnessLevel: (crtState.brightnessLevel + 1) % 4,
-        statusText: `BRIGHT ${crtState.brightnessLevel + 1}`,
+        statusText: 'PREV PAGE',
       };
       refreshCrtScreen();
-      return { controlId };
+      return { controlId, pageDelta: -1 as const };
     }
 
-    if (controlId === 'monContrast') {
-      monContrastPress = 1.0;
-      monContrastMesh.position.z = monContrastBaseZ - 0.028;
+    if (controlId === 'monPageNext') {
+      monPageNextPress = 1.0;
+      monPageNextMesh.position.z = monPageBtnBaseZ - 0.024;
       crtState = {
         ...crtState,
-        statusText: 'DEGAUSS OK',
+        statusText: 'NEXT PAGE',
       };
       refreshCrtScreen();
-      return { controlId };
+      return { controlId, pageDelta: 1 as const };
     }
 
     if (controlId === 'monSideRocker') {
@@ -2102,6 +2217,20 @@ export function buildRetroWorkstation(
     crtState = {
       ...crtState,
       activeDiskPageIndex: clamped,
+      activeCrtPageNumber: null,
+    };
+    refreshCrtScreen();
+  };
+
+  const setCrtPageNumber = (pageNumber: number | null) => {
+    const normalized =
+      typeof pageNumber === 'number' && Number.isFinite(pageNumber)
+        ? Math.max(1, Math.min(42, Math.floor(pageNumber)))
+        : null;
+    if (crtState.activeCrtPageNumber === normalized) return;
+    crtState = {
+      ...crtState,
+      activeCrtPageNumber: normalized,
     };
     refreshCrtScreen();
   };
@@ -2122,11 +2251,7 @@ export function buildRetroWorkstation(
       }
     }
 
-    // Damped rotary knob, 5.25" floppy latch, side rocker & rear PSU rocker
-    if (Math.abs(monKnobMesh.rotation.z - monKnobTarget) > 0.005) {
-      monKnobMesh.rotation.z = THREE.MathUtils.damp(monKnobMesh.rotation.z, monKnobTarget, 14, dt);
-      moving = true;
-    }
+    // Damped 5.25" floppy latch, side rocker & rear PSU rocker
     if (Math.abs(floppy525LatchMesh.rotation.z - floppyLatchTarget) > 0.005) {
       floppy525LatchMesh.rotation.z = THREE.MathUtils.damp(floppy525LatchMesh.rotation.z, floppyLatchTarget, 14, dt);
       moving = true;
@@ -2136,11 +2261,6 @@ export function buildRetroWorkstation(
       moving = true;
     }
 
-    const powerSliderTargetX = crtPowered ? 1.69 : 1.59;
-    if (Math.abs(monPowerSliderMesh.position.x - powerSliderTargetX) > 0.002) {
-      monPowerSliderMesh.position.x = THREE.MathUtils.damp(monPowerSliderMesh.position.x, powerSliderTargetX, 16, dt);
-      moving = true;
-    }
     const rearRockerTargetX = crtPowered ? 0.14 : -0.14;
     if (Math.abs(rearPsuSwitchMesh.rotation.x - rearRockerTargetX) > 0.005) {
       rearPsuSwitchMesh.rotation.x = THREE.MathUtils.damp(rearPsuSwitchMesh.rotation.x, rearRockerTargetX, 16, dt);
@@ -2148,12 +2268,20 @@ export function buildRetroWorkstation(
     }
 
     // Spring-return tactile push buttons
-    if (monContrastPress > 0.01) {
-      monContrastPress = THREE.MathUtils.damp(monContrastPress, 0, 14, dt);
-      monContrastMesh.position.z = monContrastBaseZ - monContrastPress * 0.028;
+    if (monPagePrevPress > 0.01) {
+      monPagePrevPress = THREE.MathUtils.damp(monPagePrevPress, 0, 16, dt);
+      monPagePrevMesh.position.z = monPageBtnBaseZ - monPagePrevPress * 0.024;
       moving = true;
-    } else if (monContrastMesh.position.z !== monContrastBaseZ) {
-      monContrastMesh.position.z = monContrastBaseZ;
+    } else if (monPagePrevMesh.position.z !== monPageBtnBaseZ) {
+      monPagePrevMesh.position.z = monPageBtnBaseZ;
+    }
+
+    if (monPageNextPress > 0.01) {
+      monPageNextPress = THREE.MathUtils.damp(monPageNextPress, 0, 16, dt);
+      monPageNextMesh.position.z = monPageBtnBaseZ - monPageNextPress * 0.024;
+      moving = true;
+    } else if (monPageNextMesh.position.z !== monPageBtnBaseZ) {
+      monPageNextMesh.position.z = monPageBtnBaseZ;
     }
 
     if (desktopTurboPress > 0.01) {
@@ -2216,11 +2344,25 @@ export function buildRetroWorkstation(
     matLedFloppy.emissiveIntensity = powered ? 0.04 + s.floppyAmber * 3.5 : 0.02;
     matHaloFloppy.opacity = powered ? Math.pow(s.floppyAmber, 1.2) * 0.88 : 0;
 
+    crtShaderUniforms.uCrtTime.value = elapsedSec;
+    crtShaderUniforms.uCrtPowered.value = powered ? 1 : 0;
+
+    if (powered) {
+      const baseShade = 0.88 + crtState.brightnessLevel * 0.04;
+      const flicker =
+        1 +
+        0.011 * Math.sin(elapsedSec * 7.3) +
+        0.007 * Math.sin(elapsedSec * 19.7 + 1.1);
+      const val = baseShade * flicker;
+      matCrtScreen.color.setRGB(val, val * 0.996, val * 0.988);
+    }
+
     diskUnit.updateDiskLeds(elapsedSec, powered, crtState.activeDiskIndex, boostActive);
   };
 
   const setCrtPower = (on: boolean) => {
     crtPowered = on;
+    crtShaderUniforms.uCrtPowered.value = on ? 1 : 0;
     if (on) {
       const shade = 0.88 + crtState.brightnessLevel * 0.04;
       matCrtScreen.color.setRGB(shade, shade, shade);
@@ -2281,6 +2423,7 @@ export function buildRetroWorkstation(
     triggerControl,
     triggerDiskByIndex,
     setActiveDiskPageIndex,
+    setCrtPageNumber,
     stepInteractions,
     getTriangleCount,
     dispose,

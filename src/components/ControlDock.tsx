@@ -14,6 +14,7 @@ import {
   ShadingMode,
   StudioLightingMode,
   TextureSourceMode,
+  ViewportLayoutMode,
 } from '../model/dimensions';
 
 export interface ControlDockProps {
@@ -37,6 +38,7 @@ export interface ControlDockProps {
   collapsed: boolean;
   onToggleCollapse: () => void;
   onHeightChange?: (height: number) => void;
+  layoutMode?: ViewportLayoutMode;
 }
 
 type DockTab = 'camera' | 'material' | 'assembly';
@@ -63,11 +65,13 @@ export function ControlDock({
   onCapturePng,
   collapsed,
   onHeightChange,
+  layoutMode = 'split',
 }: ControlDockProps) {
   const [activeTab, setActiveTab] = useState<DockTab>('camera');
   const contentRef = useRef<HTMLDivElement | null>(null);
   const isDark = lightingMode !== 'blueprint';
   const isOpen = !collapsed;
+  const isStacked = layoutMode === 'stacked';
 
   // Report live inner panel height so the hero title smoothly glides below instead of being covered
   useEffect(() => {
@@ -108,7 +112,11 @@ export function ControlDock({
       aria-hidden={!isOpen}
       data-testid="top-right-3d-tools"
       data-expanded={isOpen ? 'true' : 'false'}
-      className={`fixed top-12 right-6 z-30 grid w-[min(540px,calc(100vw-3rem))] transition-[grid-template-rows,opacity] duration-[380ms] ease-[cubic-bezier(0.22,1,0.36,1)] lg:right-12 lg:w-[43vw] lg:max-w-[600px] xl:right-16 ${
+      className={`fixed z-30 grid transition-[grid-template-rows,opacity] duration-[380ms] ease-[cubic-bezier(0.22,1,0.36,1)] ${
+        isStacked
+          ? 'top-11 inset-x-3.5 sm:top-12 sm:inset-x-5'
+          : 'top-12 right-4 w-[min(490px,37vw)] lg:top-13 lg:right-8 xl:right-12 xl:w-[39vw] xl:max-w-[560px] 2xl:right-16 2xl:w-[40vw] 2xl:max-w-[600px]'
+      } ${
         isOpen
           ? 'pointer-events-auto grid-rows-[1fr] opacity-100'
           : 'pointer-events-none grid-rows-[0fr] opacity-0'
@@ -118,8 +126,12 @@ export function ControlDock({
         <div
           ref={contentRef}
           className={`border-t border-b py-2.5 transition-transform duration-[380ms] ease-[cubic-bezier(0.22,1,0.36,1)] ${borderCls} ${textPrimary} ${
-            isOpen ? 'translate-y-0' : '-translate-y-2'
-          }`}
+            isStacked
+              ? isDark
+                ? 'bg-[#111419]/96 px-3.5 backdrop-blur-md'
+                : 'bg-[#EAECEF]/96 px-3.5 backdrop-blur-md'
+              : ''
+          } ${isOpen ? 'translate-y-0' : '-translate-y-2'}`}
         >
           {/* Top Row: Frameless Editorial Tabs + Quick Actions */}
           <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1.5">
@@ -193,12 +205,12 @@ export function ControlDock({
             </div>
           </div>
 
-          <div className={`my-2 h-px w-full ${hairline}`} />
+          <div className={`my-2.5 h-px w-full ${hairline}`} />
 
           {/* Tab 1: Camera Presets */}
           {activeTab === 'camera' && (
-            <div className="space-y-1.5">
-              <div className="flex flex-wrap items-center gap-x-3.5 gap-y-1">
+            <div className="space-y-2">
+              <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5">
                 {CAMERA_ORDER.map((id) => {
                   const preset = CAMERA_PRESETS[id];
                   const active = cameraPreset === id;
@@ -236,7 +248,7 @@ export function ControlDock({
 
           {/* Tab 2: Materials & Lighting */}
           {activeTab === 'material' && (
-            <div className="space-y-1 text-xs">
+            <div className="space-y-2 text-xs">
               {/* Texture Source */}
               <div className="flex flex-wrap items-center gap-x-3.5 gap-y-0.5">
                 <span className={`w-14 shrink-0 font-mono text-[10.5px] uppercase ${labelMuted}`}>

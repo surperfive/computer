@@ -101,15 +101,18 @@ export const WORKSTATION_DIMS = {
     centerZ: -0.35,
   },
 
-  // CRT Monitor Assembly (sits directly on swivel stand)
+  // CRT Monitor Assembly (sits directly on swivel stand, strictly narrower than 5.00 desktop base)
   monitor: {
-    width: 4.35,       // 43.5 cm wide bezel
-    height: 3.78,      // 37.8 cm tall bezel
+    width: 4.78,       // 47.8 cm wide bezel (< 50 cm desktop base)
+    height: 4.04,      // 40.4 cm tall bezel
+    screenWidth: 4.16, // Enlarged 87% width visible CRT aperture
+    screenHeight: 3.04,// Enlarged 75% height visible CRT aperture
+    screenOffsetY: 0.10, // Vertical screen offset relative to monitor center
     frontDepth: 0.92,  // Thick front bezel block (Side View)
     rearMidDepth: 1.25,// First rear taper segment
     rearBackDepth: 1.38,// Rear CRT tube housing
-    rearBackWidth: 3.05,
-    rearBackHeight: 2.55,
+    rearBackWidth: 3.30,
+    rearBackHeight: 2.76,
     bevel: 0.08,
     baseY: 0.14 + 1.82 + 0.16 + 0.34, // 2.46 — slightly nested into swivel collar
     frontFaceZ: 1.48,  // Aligned right over desktop front plane
@@ -160,8 +163,8 @@ export interface DiskCartridgeSpec {
 
 /**
  * 20 vertical AIGC data cartridges across two stacked bays, mapped to ZRH's 2026 Portfolio PDF (240 DPI):
- * - Slots 0..9 (DSK-01..10): Lower Tier — Ch.00 Mini Program (01–04), Ch.01 AI Video (05–08), Ch.02 Start (09–10)
- * - Slots 10..19 (DSK-11..20): Upper Tier — Ch.02 Image Gen & E-com (11–16), Ch.03 Practical & LoRA (17–20)
+ * - Slots 0..9 (DSK-01..10): Upper Tier — Ch.00 Mini Program (01–04), Ch.01 AI Video (05–08), Ch.02 Start (09–10)
+ * - Slots 10..19 (DSK-11..20): Lower Tier — Ch.02 Image Gen & E-com (11–16), Ch.03 Practical & LoRA (17–20)
  */
 export const DISK_CARTRIDGES: readonly DiskCartridgeSpec[] = [
   {
@@ -169,7 +172,7 @@ export const DISK_CARTRIDGES: readonly DiskCartridgeSpec[] = [
     slotCode: 'DSK-01',
     chapterCode: '00',
     pageRef: '/01–04',
-    title: '轻食小绿 · 提示词与重绘',
+    title: 'AI小程序 · 提示词与重绘',
     shortLabel: '提示词重绘',
     previewImage: '/assets/portfolio/page-05.jpg',
     previewPages: [
@@ -190,7 +193,7 @@ export const DISK_CARTRIDGES: readonly DiskCartridgeSpec[] = [
     slotCode: 'DSK-02',
     chapterCode: '00',
     pageRef: '/05–09',
-    title: '轻食小绿 · IP与61枚图标',
+    title: 'AI小程序 · IP与61枚图标',
     shortLabel: 'IP与图标',
     previewImage: '/assets/portfolio/page-07.jpg',
     previewPages: [
@@ -211,7 +214,7 @@ export const DISK_CARTRIDGES: readonly DiskCartridgeSpec[] = [
     slotCode: 'DSK-03',
     chapterCode: '00',
     pageRef: '/10–13',
-    title: '轻食小绿 · 动效与UI规范',
+    title: 'AI小程序 · 动效与UI规范',
     shortLabel: '动效与规范',
     previewImage: '/assets/portfolio/page-12.jpg',
     previewPages: [
@@ -231,7 +234,7 @@ export const DISK_CARTRIDGES: readonly DiskCartridgeSpec[] = [
     slotCode: 'DSK-04',
     chapterCode: '00',
     pageRef: '/14–16',
-    title: '轻食小绿 · 成品与IP周边',
+    title: 'AI小程序 · 成品与IP周边',
     shortLabel: '成品与周边',
     previewImage: '/assets/portfolio/page-16.jpg',
     previewPages: [
@@ -621,8 +624,8 @@ export const CAMERA_PRESETS: Record<CameraPresetId, CameraPresetConfig> = {
     id: 'crt',
     label: 'CRT 屏幕特写',
     shortLabel: '屏幕特写',
-    position: { x: 0.82, y: 4.50, z: 8.22 },
-    target: { x: 0.82, y: 4.49, z: 1.48 },
+    position: { x: 1.32, y: 4.50, z: 11.65 },
+    target: { x: 1.32, y: 4.50, z: 1.48 },
     fov: 26,
     orthographicAligned: false,
   },
@@ -636,6 +639,174 @@ export const CAMERA_PRESETS: Record<CameraPresetId, CameraPresetConfig> = {
     orthographicAligned: false,
   },
 };
+
+/**
+ * Maximum polar angle allowed for OrbitControls.
+ * Slightly exceeds Math.PI / 2 (90°) so dead-level presets like `crt`, `front`, `side`, `back`,
+ * and `diskBox` never get clamped back upwards by OrbitControls.update(), ensuring camera
+ * transitions converge deterministically.
+ */
+export const MAX_ORBIT_POLAR_ANGLE = Math.PI * 0.505;
+
+export type ViewportLayoutMode = 'split' | 'stacked';
+
+export interface ResponsiveCameraFraming {
+  position: Vec3Tuple;
+  target: Vec3Tuple;
+  fov: number;
+}
+
+/**
+ * Determines whether overlays sit beside the 3D workstation ('split') or stack cleanly
+ * beneath it ('stacked') so typography and 3D hardware never overlap.
+ */
+export function getViewportLayoutMode(width: number, height: number): ViewportLayoutMode {
+  if (width <= 0 || height <= 0) return 'split';
+  const aspect = width / height;
+  return width < 900 || aspect < 1.12 ? 'stacked' : 'split';
+}
+
+/**
+ * Computes aspect-aware camera position, target, and FOV for any viewport size.
+ * - Wide desktop (>= 16:10, >= 1200px): preserves exact tuned CAMERA_PRESETS framing.
+ * - Narrower landscape ('split'): smoothly pulls camera back and shifts target X rightwards
+ *   so the 3D model remains strictly in the left zone clear of right-side overlays.
+ * - Narrow / portrait ('stacked'): centers the active subject horizontally in the upper half
+ *   of the viewport so bottom editorial panels sit cleanly below the 3D hardware.
+ */
+export function computeResponsiveCameraFraming(
+  presetId: CameraPresetId,
+  width: number,
+  height: number,
+): ResponsiveCameraFraming {
+  const base = CAMERA_PRESETS[presetId];
+  const safeW = Math.max(1, width);
+  const safeH = Math.max(1, height);
+  const aspect = safeW / safeH;
+  const layoutMode = getViewportLayoutMode(safeW, safeH);
+
+  const dx = base.position.x - base.target.x;
+  const dy = base.position.y - base.target.y;
+  const dz = base.position.z - base.target.z;
+
+  if (layoutMode === 'stacked') {
+    if (presetId === 'hero') {
+      const fov = 32;
+      const tanHalfV = Math.tan(((fov * Math.PI) / 180) * 0.5);
+      // Full workstation bounds: X in [-2.63, 6.76] (center 2.06, halfW 4.70), Y in [0, 6.50] (center 3.25)
+      const neededHalfW = 5.35;
+      const neededHalfH = 7.75; // keeps 6.50 height inside upper ~42% of viewport
+      const dist = Math.max(
+        neededHalfW / (tanHalfV * aspect),
+        neededHalfH / tanHalfV,
+      );
+      const halfH = dist * tanHalfV;
+      // Place workstation vertical center (y = 3.25) near 28% from top (NDC y = +0.44)
+      const targetY = 3.25 - 0.44 * halfH;
+      const targetX = 2.06;
+      const targetZ = 0.85;
+      const baseDist = Math.hypot(dx, dy, dz) || 1;
+      const scale = dist / baseDist;
+      return {
+        position: {
+          x: targetX + dx * scale * 0.6,
+          y: targetY + Math.max(0.85, dy * scale),
+          z: targetZ + dz * scale,
+        },
+        target: { x: targetX, y: targetY, z: targetZ },
+        fov,
+      };
+    }
+
+    if (presetId === 'crt') {
+      const fov = 26;
+      const tanHalfV = Math.tan(((fov * Math.PI) / 180) * 0.5);
+      // Monitor bezel bounds: X in [-2.39, 2.39], Y in [2.46, 6.50] (center 4.48), front Z = 1.48
+      const neededHalfW = 2.74;
+      const neededHalfH = 4.75; // keeps 4.04 bezel inside upper ~43% of viewport
+      const dist = Math.max(
+        neededHalfW / (tanHalfV * aspect),
+        neededHalfH / tanHalfV,
+      );
+      const halfH = dist * tanHalfV;
+      // Place monitor vertical center (4.48) around 31% from top (NDC y = +0.38)
+      const targetY = 4.48 - 0.38 * halfH;
+      return {
+        position: { x: 0, y: targetY, z: 1.48 + dist },
+        target: { x: 0, y: targetY, z: 1.48 },
+        fov,
+      };
+    }
+
+    if (presetId === 'diskBox') {
+      const fov = 30;
+      const tanHalfV = Math.tan(((fov * Math.PI) / 180) * 0.5);
+      // Disk storage tower bounds: X in [3.14, 6.76] (center 4.95), Y in [0, 4.24] (center 2.12)
+      const neededHalfW = 2.35;
+      const neededHalfH = 5.05;
+      const dist = Math.max(
+        neededHalfW / (tanHalfV * aspect),
+        neededHalfH / tanHalfV,
+      );
+      const halfH = dist * tanHalfV;
+      const targetY = 2.12 - 0.42 * halfH;
+      return {
+        position: { x: 5.05, y: targetY + 0.12, z: 2.05 + dist },
+        target: { x: 4.95, y: targetY, z: 2.05 },
+        fov,
+      };
+    }
+
+    // Orthographic & rear inspection presets: pull back proportionally when narrow
+    const orthoScale = Math.max(1, Math.min(2.25, 1.55 / aspect));
+    return {
+      position: {
+        x: base.target.x + dx * orthoScale,
+        y: base.target.y + dy * orthoScale,
+        z: base.target.z + dz * orthoScale,
+      },
+      target: { ...base.target },
+      fov: base.fov,
+    };
+  }
+
+  // Landscape 'split' layout: keep exact tuned desktop framing at >= 1.72 aspect & >= 1200px width,
+  // and smoothly pull back + nudge horizontally as aspect narrows so 3D hardware never touches right overlays.
+  const refAspect = presetId === 'hero' ? 1.74 : 1.72;
+  const aspectRatioScale = aspect < refAspect ? refAspect / aspect : 1;
+  const widthTightScale =
+    safeW < 1200 ? 1 + ((1200 - safeW) / 300) * 0.08 : 1;
+  const distScale = Math.min(1.68, Math.max(aspectRatioScale, widthTightScale));
+
+  if (distScale <= 1.001) {
+    return {
+      position: { ...base.position },
+      target: { ...base.target },
+      fov: base.fov,
+    };
+  }
+
+  let shiftX = 0;
+  if (presetId === 'hero') {
+    shiftX = 1.15 * (distScale - 1);
+  } else if (presetId === 'diskBox') {
+    shiftX = 0.72 * (distScale - 1);
+  }
+
+  const targetX = base.target.x + shiftX;
+  const targetY = base.target.y;
+  const targetZ = base.target.z;
+
+  return {
+    position: {
+      x: targetX + dx * distScale,
+      y: targetY + dy * distScale,
+      z: targetZ + dz * distScale,
+    },
+    target: { x: targetX, y: targetY, z: targetZ },
+    fov: base.fov,
+  };
+}
 
 /**
  * Computes exploded-view displacement offsets for each hard-surface sub-assembly.
@@ -859,9 +1030,8 @@ export function computeLedPulseState(
 }
 
 export type HardwareControlId =
-  | 'monKnob'
-  | 'monContrast'
-  | 'monPower'
+  | 'monPagePrev'
+  | 'monPageNext'
   | 'monSideRocker'
   | 'floppy525Latch'
   | 'desktopPowerBtn'
@@ -884,6 +1054,7 @@ export interface CrtScreenState {
   genCount: number;
   activeDiskIndex: number | null;
   activeDiskPageIndex?: number;
+  activeCrtPageNumber?: number | null;
 }
 
 export const RETRO_PROMPT_PRESETS = [
@@ -905,6 +1076,7 @@ export const DEFAULT_CRT_SCREEN_STATE: CrtScreenState = {
   genCount: 0,
   activeDiskIndex: null,
   activeDiskPageIndex: 0,
+  activeCrtPageNumber: null,
 };
 
 /**
@@ -918,6 +1090,7 @@ export function toggleDiskSelection(state: CrtScreenState, diskIndex: number): C
       ...state,
       activeDiskIndex: null,
       activeDiskPageIndex: 0,
+      activeCrtPageNumber: null,
       statusText: 'DISK EJECT',
     };
   }
@@ -927,6 +1100,7 @@ export function toggleDiskSelection(state: CrtScreenState, diskIndex: number): C
     ...state,
     activeDiskIndex: diskIndex,
     activeDiskPageIndex: defaultIdx,
+    activeCrtPageNumber: null,
     statusText: spec.slotCode,
   };
 }

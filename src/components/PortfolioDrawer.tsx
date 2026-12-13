@@ -92,22 +92,26 @@ export function PortfolioDrawer({
   if (!activeTab) return null;
 
   const panelSurface = isDark
-    ? 'bg-[#14171D] text-[#F2F4F8] border-[#2A303D]'
-    : 'bg-[#F8F9FA] text-[#14171B] border-[#D4D9E0]';
+    ? 'bg-[#111419]/96 text-[#F3F5F8] border-[#2C3340] backdrop-blur-md'
+    : 'bg-[#EAECEF]/96 text-[#111317] border-[#C8CDD5] backdrop-blur-md';
   const cardSurface = isDark
-    ? 'bg-[#1B2028] border-[#2C3340]'
-    : 'bg-[#FFFFFF] border-[#DDE2E8]';
-  const subtleSurface = isDark ? 'bg-[#1E242E]' : 'bg-[#EEF0F3]';
-  const inkPrimary = isDark ? 'text-[#F3F5F8]' : 'text-[#14171B]';
-  const inkSecondary = isDark ? 'text-[#A2ABB9]' : 'text-[#525A67]';
-  const inkMuted = isDark ? 'text-[#7D8797]' : 'text-[#6A7382]';
-  const borderCls = isDark ? 'border-[#2A303D]' : 'border-[#DDE2E8]';
+    ? 'bg-[#161A21] border-[#2C3340]'
+    : 'bg-[#F3F4F6] border-[#C8CDD5]';
+  const subtleSurface = isDark
+    ? 'bg-[#181D25] border-[#2C3340]'
+    : 'bg-[#E2E5EA] border-[#C8CDD5]';
+  const inkPrimary = isDark ? 'text-[#F3F5F8]' : 'text-[#111317]';
+  const inkSecondary = isDark ? 'text-[#A2AAB8]' : 'text-[#4E5562]';
+  const inkMuted = isDark ? 'text-[#7F8898]' : 'text-[#666E7C]';
+  const accentInk = isDark ? 'text-[#FBBF24]' : 'text-[#D97706]';
+  const borderCls = isDark ? 'border-[#2C3340]' : 'border-[#C8CDD5]';
+  const hairline = isDark ? 'bg-[#2C3340]' : 'bg-[#C8CDD5]';
   const primaryBtn = isDark
-    ? 'bg-[#F2E8D8] text-[#14161A] hover:bg-white'
-    : 'bg-[#16191E] text-white hover:bg-[#2A303A]';
+    ? 'bg-[#F3F5F8] text-[#111317] hover:bg-[#FBBF24]'
+    : 'bg-[#111317] text-white hover:bg-[#D97706]';
   const secondaryBtn = isDark
-    ? 'border-[#333B4A] bg-[#1B2028] text-[#DCE1EA] hover:bg-[#252C37]'
-    : 'border-[#CFD5DD] bg-white text-[#1E232A] hover:bg-[#EEF1F4]';
+    ? 'border-[#2C3340] text-[#E5E7EB] hover:border-[#FBBF24] hover:text-[#FBBF24]'
+    : 'border-[#C8CDD5] text-[#111317] hover:border-[#D97706] hover:text-[#D97706]';
 
   const handleCopy = async (field: 'website' | 'miniapp', value: string) => {
     try {
@@ -151,11 +155,11 @@ export function PortfolioDrawer({
       aria-modal="false"
       aria-label="ZRH 作品集详情面板"
       data-drawer={activeTab}
-      className={`fixed top-13 right-0 bottom-0 z-30 flex w-full max-w-[560px] flex-col border-l shadow-[-16px_0_40px_rgba(16,20,28,0.12)] transition-colors ${panelSurface}`}
+      className={`fixed top-11 sm:top-12 lg:top-13 right-0 bottom-0 z-30 flex w-full max-w-[560px] flex-col border-l transition-colors ${panelSurface}`}
     >
-      {/* Drawer Header & Tab Switcher */}
-      <div className={`flex items-center justify-between gap-2 border-b px-5 py-3.5 ${borderCls}`}>
-        <div role="tablist" aria-label="作品集栏目" className="flex items-center gap-1">
+      {/* Drawer Header & Frameless Editorial Tab Switcher */}
+      <div className={`flex items-center justify-between gap-4 border-b px-6 pt-3.5 pb-0 ${borderCls}`}>
+        <div role="tablist" aria-label="作品集栏目" className="flex items-center gap-5">
           {DRAWER_TABS.map((tab) => {
             const active = activeTab === tab.id;
             return (
@@ -165,13 +169,23 @@ export function PortfolioDrawer({
                 role="tab"
                 aria-selected={active}
                 onClick={() => onChangeTab(tab.id)}
-                className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
+                className={`inline-flex items-center gap-1.5 border-b-2 pb-3 text-xs font-semibold tracking-tight transition-colors whitespace-nowrap shrink-0 ${
                   active
-                    ? primaryBtn
-                    : `${inkSecondary} hover:${inkPrimary} ${isDark ? 'hover:bg-[#222833]' : 'hover:bg-[#E7EBF0]'}`
+                    ? isDark
+                      ? 'border-[#FBBF24] text-[#FBBF24]'
+                      : 'border-[#D97706] text-[#D97706]'
+                    : `border-transparent ${inkSecondary} ${
+                        isDark ? 'hover:text-[#FBBF24]' : 'hover:text-[#D97706]'
+                      }`
                 }`}
               >
-                <span className="font-mono text-[11px] opacity-80">{tab.code}</span>
+                <span
+                  className={`h-1.5 w-1.5 rounded-full transition-colors ${
+                    active ? 'bg-[#F59E0B]' : isDark ? 'bg-[#4B5565]' : 'bg-[#AEB6C2]'
+                  }`}
+                  aria-hidden="true"
+                />
+                <span className="font-mono text-[11px] tabular-nums">{tab.code} /</span>
                 <span>{tab.label}</span>
               </button>
             );
@@ -182,19 +196,39 @@ export function PortfolioDrawer({
           type="button"
           onClick={onClose}
           aria-label="关闭作品集面板"
-          className={`inline-flex h-8 w-8 items-center justify-center rounded-lg border transition-colors ${secondaryBtn}`}
+          className={`mb-2 inline-flex items-center gap-1 py-1 text-xs font-medium transition-colors ${inkSecondary} ${
+            isDark ? 'hover:text-[#FBBF24]' : 'hover:text-[#D97706]'
+          }`}
         >
           <X className="h-4 w-4" aria-hidden="true" />
         </button>
       </div>
 
       {/* Drawer Body */}
-      <div className="flex-1 overflow-y-auto px-5 py-5">
+      <div className="flex-1 overflow-y-auto px-6 py-7">
         {activeTab === 'works' && (
-          <div className="space-y-5">
+          <div className="space-y-7">
+            {/* Editorial Section Header */}
+            <header className="space-y-2">
+              <p className={`font-mono text-[10.5px] tracking-[0.1em] uppercase ${inkMuted}`}>
+                01 / WORKS ARCHIVE · 20 DISKS / 40 PAGES
+              </p>
+              <div className="flex items-baseline justify-between gap-2">
+                <h2 className={`text-2xl font-bold tracking-tight ${inkPrimary}`}>
+                  作品文字与磁盘档案
+                </h2>
+                <span className={`font-mono text-[11px] tracking-[0.06em] uppercase ${inkSecondary}`}>
+                  [ INSPECTOR ]
+                </span>
+              </div>
+              <div className="pt-1.5">
+                <div className={`h-px w-full ${hairline}`} />
+              </div>
+            </header>
+
             {/* Active / Inspected Work Monograph Plate */}
-            <div className={`overflow-hidden rounded-xl border ${cardSurface}`}>
-              <div className="flex h-3 w-full">
+            <div className={`border ${cardSurface}`}>
+              <div className="flex h-2 w-full">
                 <div
                   className="h-full flex-1"
                   style={{ backgroundColor: inspectedWork.cartridge.spineTopHex }}
@@ -218,32 +252,31 @@ export function PortfolioDrawer({
                 />
               </div>
 
-              <div className="p-4">
+              <div className="p-5">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className={`font-mono text-[11px] tracking-[0.08em] uppercase ${inkMuted}`}>
-                    {inspectedWork.slotCode} · {inspectedWork.seriesCode} · {inspectedWork.year}
+                    {inspectedWork.slotCode} · {inspectedWork.seriesCode} // {inspectedWork.year}
                   </div>
                   <span
-                    className={`font-mono text-[11px] font-semibold ${
-                      activeDiskIndex === inspectedWork.diskIndex
-                        ? isDark
-                          ? 'text-[#7EE0A3]'
-                          : 'text-[#16794B]'
-                        : inkMuted
+                    className={`inline-flex items-center gap-1.5 font-mono text-[10.5px] font-semibold tracking-[0.07em] uppercase ${
+                      activeDiskIndex === inspectedWork.diskIndex ? accentInk : inkMuted
                     }`}
                   >
-                    {activeDiskIndex === inspectedWork.diskIndex ? '3D 磁盘已装载' : '点击下方同步装载'}
+                    {activeDiskIndex === inspectedWork.diskIndex && (
+                      <span className="h-1.5 w-1.5 rounded-full bg-[#F59E0B]" aria-hidden="true" />
+                    )}
+                    {activeDiskIndex === inspectedWork.diskIndex ? 'MOUNTED ON 3D' : 'CLICK BELOW TO MOUNT'}
                   </span>
                 </div>
 
-                <h2 className={`mt-1.5 text-lg font-bold tracking-tight ${inkPrimary}`}>
+                <h3 className={`mt-2 text-xl font-bold tracking-tight ${inkPrimary}`}>
                   {inspectedWork.title}
-                </h2>
-                <p className={`font-mono text-[11px] tracking-[0.06em] uppercase ${inkMuted}`}>
-                  {inspectedWork.enTitle}
+                </h3>
+                <p className={`mt-0.5 font-mono text-[11px] tracking-[0.07em] uppercase ${inkMuted}`}>
+                  [ {inspectedWork.enTitle} ]
                 </p>
 
-                <p className={`mt-2.5 text-sm leading-relaxed ${inkSecondary}`}>
+                <p className={`mt-3 text-[13.5px] leading-[1.65] ${inkSecondary}`}>
                   {inspectedWork.summary}
                 </p>
 
@@ -251,14 +284,14 @@ export function PortfolioDrawer({
                   className={`mt-3.5 grid grid-cols-2 gap-3 border-t pt-3 text-xs ${borderCls}`}
                 >
                   <div>
-                    <dt className={`font-mono text-[10px] uppercase tracking-wider ${inkMuted}`}>
-                      工具与管线
+                    <dt className={`font-mono text-[10px] uppercase tracking-[0.08em] ${inkMuted}`}>
+                      TOOLS &amp; PIPELINE
                     </dt>
                     <dd className={`mt-0.5 font-medium ${inkPrimary}`}>{inspectedWork.tools}</dd>
                   </div>
                   <div>
-                    <dt className={`font-mono text-[10px] uppercase tracking-wider ${inkMuted}`}>
-                      交付内容
+                    <dt className={`font-mono text-[10px] uppercase tracking-[0.08em] ${inkMuted}`}>
+                      DELIVERABLES
                     </dt>
                     <dd className={`mt-0.5 font-medium ${inkPrimary}`}>
                       {inspectedWork.deliverables}
@@ -270,7 +303,7 @@ export function PortfolioDrawer({
                   <button
                     type="button"
                     onClick={() => onMountWorkDisk(inspectedWork.diskIndex, true)}
-                    className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${primaryBtn}`}
+                    className={`inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold tracking-tight transition-colors whitespace-nowrap shrink-0 ${primaryBtn}`}
                   >
                     <HardDrive className="h-3.5 w-3.5" aria-hidden="true" />
                     <span>装载并在屏幕查看</span>
@@ -278,7 +311,7 @@ export function PortfolioDrawer({
                   <button
                     type="button"
                     onClick={onFocusScreen}
-                    className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-2 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${secondaryBtn}`}
+                    className={`inline-flex items-center gap-1.5 border px-3 py-2 text-xs font-medium tracking-tight transition-colors whitespace-nowrap shrink-0 ${secondaryBtn}`}
                   >
                     <Monitor className="h-3.5 w-3.5" aria-hidden="true" />
                     <span>对准电脑屏幕</span>
@@ -288,7 +321,7 @@ export function PortfolioDrawer({
                       href={inspectedWork.liveUrl}
                       target="_blank"
                       rel="noreferrer"
-                      className={`inline-flex items-center gap-1 rounded-lg border px-3 py-2 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${secondaryBtn}`}
+                      className={`inline-flex items-center gap-1 border px-3 py-2 text-xs font-medium tracking-tight transition-colors whitespace-nowrap shrink-0 ${secondaryBtn}`}
                     >
                       <span>{inspectedWork.liveLabel ?? '在线访问'}</span>
                       <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
@@ -300,8 +333,8 @@ export function PortfolioDrawer({
 
             {/* Category Filters & Search */}
             <div className="space-y-3">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex flex-wrap items-center gap-1">
+              <div className={`flex flex-wrap items-center justify-between gap-2 border-b pb-2 ${borderCls}`}>
+                <div className="flex flex-wrap items-center gap-x-3.5 gap-y-1">
                   {PORTFOLIO_CATEGORIES.map((cat) => {
                     const active = selectedCategory === cat;
                     return (
@@ -310,13 +343,19 @@ export function PortfolioDrawer({
                         type="button"
                         onClick={() => setSelectedCategory(cat)}
                         aria-pressed={active}
-                        className={`rounded-md px-2.5 py-1 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
+                        className={`inline-flex items-center gap-1.5 py-0.5 font-mono text-[11px] font-medium transition-colors whitespace-nowrap shrink-0 ${
                           active
-                            ? primaryBtn
-                            : `${inkSecondary} ${isDark ? 'hover:bg-[#222833]' : 'hover:bg-[#E7EBF0]'}`
+                            ? `${accentInk} font-semibold`
+                            : `${inkSecondary} ${isDark ? 'hover:text-[#FBBF24]' : 'hover:text-[#D97706]'}`
                         }`}
                       >
-                        {cat}
+                        <span
+                          className={`h-1.5 w-1.5 rounded-full ${
+                            active ? 'bg-[#F59E0B]' : isDark ? 'bg-[#4B5565]' : 'bg-[#AEB6C2]'
+                          }`}
+                          aria-hidden="true"
+                        />
+                        <span>{cat}</span>
                       </button>
                     );
                   })}
@@ -328,26 +367,26 @@ export function PortfolioDrawer({
 
               <div className="relative">
                 <Search
-                  className={`pointer-events-none absolute top-1/2 left-3 h-3.5 w-3.5 -translate-y-1/2 ${inkMuted}`}
+                  className={`pointer-events-none absolute top-1/2 left-0 h-3.5 w-3.5 -translate-y-1/2 ${inkMuted}`}
                   aria-hidden="true"
                 />
                 <input
                   type="text"
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder="搜索作品名称、编号 (DSK-01) 或工具..."
+                  placeholder="SEARCH BY TITLE / DSK-01 / TOOL..."
                   aria-label="搜索作品档案"
-                  className={`w-full rounded-lg border py-2 pr-3 pl-9 text-xs outline-none transition-colors ${
+                  className={`w-full border-b bg-transparent py-2 pr-3 pl-6 font-mono text-xs outline-none transition-colors ${
                     isDark
-                      ? 'border-[#2E3543] bg-[#1B2028] text-[#F2F4F8] placeholder-[#717C8E] focus:border-[#9CA8BC]'
-                      : 'border-[#D4D9E0] bg-white text-[#14171B] placeholder-[#828B99] focus:border-[#181B20]'
+                      ? 'border-[#2C3340] text-[#F3F5F8] placeholder-[#6B7484] focus:border-[#FBBF24]'
+                      : 'border-[#C8CDD5] text-[#111317] placeholder-[#7C8492] focus:border-[#D97706]'
                   }`}
                 />
               </div>
             </div>
 
             {/* 20-Cartridge Archive List */}
-            <div className={`divide-y overflow-hidden rounded-xl border ${cardSurface} ${isDark ? 'divide-[#262C38]' : 'divide-[#E6EAEF]'}`}>
+            <div className={`divide-y border-t border-b ${borderCls} ${isDark ? 'divide-[#2C3340]' : 'divide-[#C8CDD5]'}`}>
               {filteredWorks.map((work) => {
                 const isInspected = inspectedWork.diskIndex === work.diskIndex;
                 const isMounted = activeDiskIndex === work.diskIndex;
@@ -357,18 +396,18 @@ export function PortfolioDrawer({
                     type="button"
                     data-work-slot={work.slotCode}
                     onClick={() => handleSelectWork(work)}
-                    className={`group flex w-full items-center gap-3.5 px-3.5 py-3 text-left transition-colors ${
+                    className={`group flex w-full items-center gap-3.5 px-3 py-3.5 text-left transition-colors ${
                       isInspected
                         ? isDark
-                          ? 'bg-[#232A36]'
-                          : 'bg-[#EEF1F5]'
+                          ? 'bg-[#181D25]'
+                          : 'bg-[#E3E6EB]'
                         : isDark
-                          ? 'hover:bg-[#202631]'
-                          : 'hover:bg-[#F5F7F9]'
+                          ? 'hover:bg-[#161A21]'
+                          : 'hover:bg-[#E7EAEE]/70'
                     }`}
                   >
                     <div
-                      className="flex h-10 w-2.5 shrink-0 flex-col overflow-hidden rounded-[2px] border border-black/15"
+                      className="flex h-9 w-2 shrink-0 flex-col border border-black/15"
                       aria-hidden="true"
                     >
                       <span
@@ -387,28 +426,33 @@ export function PortfolioDrawer({
 
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center justify-between gap-2">
-                        <span className={`truncate text-sm font-semibold ${inkPrimary}`}>
+                        <span
+                          className={`truncate text-[13.5px] font-bold tracking-tight transition-colors ${
+                            isMounted
+                              ? accentInk
+                              : `${inkPrimary} ${isDark ? 'group-hover:text-[#FBBF24]' : 'group-hover:text-[#D97706]'}`
+                          }`}
+                        >
                           {work.title}
                         </span>
                         <span className={`font-mono text-[11px] shrink-0 tabular-nums ${inkMuted}`}>
                           {work.slotCode}
                         </span>
                       </div>
-                      <div className={`mt-0.5 flex items-center gap-2 text-xs ${inkMuted}`}>
+                      <div className={`mt-1 flex items-center gap-2 font-mono text-[11px] ${inkMuted}`}>
                         <span>{work.category}</span>
                         <span aria-hidden="true">·</span>
                         <span className="truncate">{work.clientOrVenue}</span>
                         <span aria-hidden="true">·</span>
-                        <span className="font-mono tabular-nums">{work.year}</span>
+                        <span className="tabular-nums">{work.year}</span>
                       </div>
                     </div>
 
                     {isMounted && (
                       <span
-                        className={`shrink-0 font-mono text-[10px] font-semibold tracking-wider uppercase ${
-                          isDark ? 'text-[#7EE0A3]' : 'text-[#16794B]'
-                        }`}
+                        className={`inline-flex shrink-0 items-center gap-1.5 font-mono text-[10px] font-semibold tracking-wider uppercase ${accentInk}`}
                       >
+                        <span className="h-1.5 w-1.5 rounded-full bg-[#F59E0B]" aria-hidden="true" />
                         MOUNTED
                       </span>
                     )}
@@ -417,8 +461,8 @@ export function PortfolioDrawer({
               })}
 
               {filteredWorks.length === 0 && (
-                <div className={`px-4 py-8 text-center text-xs ${inkMuted}`}>
-                  未找到匹配的作品档案，请尝试切换分类或清空搜索词。
+                <div className={`px-4 py-8 text-center font-mono text-xs ${inkMuted}`}>
+                  [ NO MATCHING ARCHIVES FOUND ]
                 </div>
               )}
             </div>
@@ -426,26 +470,29 @@ export function PortfolioDrawer({
         )}
 
         {activeTab === 'curate' && (
-          <div className="space-y-4">
-            <div className="space-y-1">
-              <p className={`font-mono text-[11px] tracking-[0.08em] uppercase ${inkMuted}`}>
-                CURATED SELECTION · {featuredWorks.length} FLAGSHIP CASE STUDIES
+          <div className="space-y-6">
+            <header className="space-y-2">
+              <p className={`font-mono text-[10.5px] tracking-[0.1em] uppercase ${inkMuted}`}>
+                02 / CURATED SELECTION · {featuredWorks.length} FLAGSHIP WORKS
               </p>
-              <h2 className={`text-xl font-bold tracking-tight ${inkPrimary}`}>
+              <h2 className={`text-2xl font-bold tracking-tight ${inkPrimary}`}>
                 精选专题与代表作
               </h2>
-              <p className={`text-xs leading-relaxed ${inkSecondary}`}>
+              <p className={`text-[13px] leading-[1.65] ${inkSecondary}`}>
                 {ZRH_STUDIO_PROFILE.statement}
               </p>
-            </div>
+              <div className="pt-2">
+                <div className={`h-px w-full ${hairline}`} />
+              </div>
+            </header>
 
-            <div className="space-y-3.5">
+            <div className="space-y-5">
               {featuredWorks.map((work, idx) => {
                 const isMounted = activeDiskIndex === work.diskIndex;
                 return (
                   <article
                     key={work.slotCode}
-                    className={`overflow-hidden rounded-xl border transition-colors ${cardSurface}`}
+                    className={`border transition-colors ${cardSurface}`}
                   >
                     <div className="relative aspect-[1123/795] w-full overflow-hidden bg-[#111214]">
                       <img
@@ -454,30 +501,36 @@ export function PortfolioDrawer({
                         className="h-full w-full object-cover"
                         loading="lazy"
                       />
-                      <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/85 via-black/40 to-transparent px-4 pt-8 pb-3 text-white">
-                        <div className="font-mono text-[10px] font-semibold tracking-[0.12em] uppercase text-[#F5B041]">
-                          FEATURED 0{idx + 1} // {work.slotCode} · {work.seriesCode}
-                        </div>
-                        <h3 className="text-base font-bold tracking-tight">{work.title}</h3>
-                      </div>
                     </div>
 
-                    <div className="p-4">
-                      <p className={`font-mono text-[11px] tracking-[0.06em] uppercase ${inkMuted}`}>
-                        {work.enTitle} · {work.clientOrVenue}
+                    <div className="p-5">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className={`font-mono text-[10.5px] font-semibold tracking-[0.09em] uppercase ${accentInk}`}>
+                          FEATURED 0{idx + 1} // {work.slotCode} · {work.seriesCode}
+                        </span>
+                        <span className={`font-mono text-[10.5px] tracking-[0.06em] uppercase ${inkMuted}`}>
+                          {work.year}
+                        </span>
+                      </div>
+
+                      <h3 className={`mt-1.5 text-lg font-bold tracking-tight ${inkPrimary}`}>
+                        {work.title}
+                      </h3>
+                      <p className={`mt-0.5 font-mono text-[11px] tracking-[0.06em] uppercase ${inkMuted}`}>
+                        [ {work.enTitle} · {work.clientOrVenue} ]
                       </p>
-                      <p className={`mt-2 text-sm leading-relaxed ${inkSecondary}`}>
+                      <p className={`mt-2.5 text-[13.5px] leading-[1.65] ${inkSecondary}`}>
                         {work.summary}
                       </p>
                       <div
-                        className={`mt-3 flex flex-wrap items-center justify-between gap-2 border-t pt-3 ${borderCls}`}
+                        className={`mt-3.5 flex flex-wrap items-center justify-between gap-2 border-t pt-3.5 ${borderCls}`}
                       >
                         <span className={`font-mono text-[11px] ${inkMuted}`}>{work.tools}</span>
                         <div className="flex items-center gap-2">
                           <button
                             type="button"
                             onClick={() => onMountWorkDisk(work.diskIndex, true)}
-                            className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
+                            className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
                               isMounted ? secondaryBtn + ' border' : primaryBtn
                             }`}
                           >
@@ -490,7 +543,7 @@ export function PortfolioDrawer({
                               setInspectedWorkIndex(work.diskIndex);
                               onChangeTab('works');
                             }}
-                            className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${secondaryBtn}`}
+                            className={`inline-flex items-center gap-1 border px-2.5 py-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${secondaryBtn}`}
                           >
                             <span>档案详情</span>
                           </button>
@@ -505,49 +558,57 @@ export function PortfolioDrawer({
         )}
 
         {activeTab === 'contact' && (
-          <div className="space-y-6">
+          <div className="space-y-7">
             <section className="space-y-2.5">
-              <p className={`font-mono text-[11px] tracking-[0.08em] uppercase ${inkMuted}`}>
-                ABOUT &amp; STUDIO PROFILE · {ZRH_STUDIO_PROFILE.cities}
+              <p className={`font-mono text-[10.5px] tracking-[0.1em] uppercase ${inkMuted}`}>
+                03 / CONTACT &amp; STUDIO PROFILE · {ZRH_STUDIO_PROFILE.cities}
               </p>
-              <h2 className={`text-xl font-bold tracking-tight ${inkPrimary}`}>
+              <h2 className={`text-2xl font-bold tracking-tight ${inkPrimary}`}>
                 {ZRH_STUDIO_PROFILE.brandName} — 关于创作者
               </h2>
-              <p className={`text-sm leading-relaxed ${inkSecondary}`}>
+              <p className={`font-mono text-[11px] tracking-[0.07em] uppercase ${accentInk}`}>
+                [ BUSINESS INQUIRIES &amp; COLLABORATIONS ]
+              </p>
+              <div className="pt-1.5">
+                <div className={`h-px w-full ${hairline}`} />
+              </div>
+              <p className={`pt-2.5 text-[13.5px] leading-[1.7] ${inkSecondary}`}>
                 {ZRH_STUDIO_PROFILE.bio}
               </p>
             </section>
 
-            <section className={`rounded-xl border p-4 ${cardSurface}`}>
-              <h3 className={`font-mono text-[11px] font-semibold tracking-[0.08em] uppercase ${inkMuted}`}>
-                CORE DISCIPLINES · 专业方向
+            <section className={`border-t pt-5 ${borderCls}`}>
+              <h3 className={`font-mono text-[11px] font-semibold tracking-[0.09em] uppercase ${inkMuted}`}>
+                CORE DISCIPLINES // 专业方向
               </h3>
-              <ul className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2">
+              <ul className="mt-3.5 grid grid-cols-1 gap-2.5 sm:grid-cols-2">
                 {ZRH_STUDIO_PROFILE.disciplines.map((item, i) => (
                   <li
                     key={item}
-                    className={`flex items-baseline gap-2 text-xs font-medium ${inkPrimary}`}
+                    className={`flex items-baseline gap-2 text-[13px] font-medium ${inkPrimary}`}
                   >
-                    <span className={`font-mono text-[10px] ${inkMuted}`}>0{i + 1}</span>
+                    <span className={`font-mono text-[11px] tabular-nums ${accentInk}`}>
+                      0{i + 1} /
+                    </span>
                     <span>{item}</span>
                   </li>
                 ))}
               </ul>
             </section>
 
-            <section className={`rounded-xl border p-4 ${cardSurface}`}>
-              <h3 className={`font-mono text-[11px] font-semibold tracking-[0.08em] uppercase ${inkMuted}`}>
-                EXHIBITIONS &amp; ARCHIVE · 展映与履历
+            <section className={`border-t pt-5 ${borderCls}`}>
+              <h3 className={`font-mono text-[11px] font-semibold tracking-[0.09em] uppercase ${inkMuted}`}>
+                EXHIBITIONS &amp; ARCHIVE // 展映与履历
               </h3>
-              <ul className={`mt-3 divide-y ${isDark ? 'divide-[#262C38]' : 'divide-[#EAEEF2]'}`}>
+              <ul className={`mt-3.5 divide-y ${isDark ? 'divide-[#2C3340]' : 'divide-[#C8CDD5]'}`}>
                 {ZRH_STUDIO_PROFILE.highlights.map((row) => (
                   <li
                     key={row.title}
-                    className="flex items-baseline justify-between gap-3 py-2 first:pt-0 last:pb-0 text-xs"
+                    className="flex items-baseline justify-between gap-3 py-3 first:pt-0 last:pb-0 text-[13px]"
                   >
                     <div className="min-w-0">
-                      <span className={`font-semibold ${inkPrimary}`}>{row.title}</span>
-                      <span className={`ml-2 ${inkMuted}`}>{row.venue}</span>
+                      <span className={`font-bold ${inkPrimary}`}>{row.title}</span>
+                      <span className={`ml-2 text-xs ${inkMuted}`}>{row.venue}</span>
                     </div>
                     <span className={`font-mono text-[11px] shrink-0 tabular-nums ${inkMuted}`}>
                       {row.year}
@@ -557,21 +618,21 @@ export function PortfolioDrawer({
               </ul>
             </section>
 
-            <section className={`rounded-xl border p-4 space-y-3 ${cardSurface}`}>
-              <h3 className={`font-mono text-[11px] font-semibold tracking-[0.08em] uppercase ${inkMuted}`}>
-                ONLINE PORTFOLIO &amp; DEMO · 作品集在线链接
+            <section className={`border-t pt-5 space-y-3.5 ${borderCls}`}>
+              <h3 className={`font-mono text-[11px] font-semibold tracking-[0.09em] uppercase ${inkMuted}`}>
+                ONLINE PORTFOLIO &amp; DEMO // 作品集在线链接
               </h3>
 
-              <div className={`flex items-center justify-between gap-3 rounded-lg px-3 py-2.5 ${subtleSurface}`}>
+              <div className={`flex items-center justify-between gap-3 border px-3.5 py-2.5 ${subtleSurface}`}>
                 <div className="min-w-0">
-                  <div className={`font-mono text-[10px] uppercase ${inkMuted}`}>
+                  <div className={`font-mono text-[10px] uppercase tracking-[0.06em] ${inkMuted}`}>
                     VIBE CODING 作品站（含视频内容，外网环境加载更快）
                   </div>
                   <a
                     href={ZRH_STUDIO_PROFILE.websiteUrl}
                     target="_blank"
                     rel="noreferrer"
-                    className={`block truncate font-mono text-xs font-semibold underline-offset-4 hover:underline ${inkPrimary}`}
+                    className={`mt-0.5 block truncate font-mono text-xs font-semibold underline-offset-4 hover:underline ${inkPrimary}`}
                   >
                     {ZRH_STUDIO_PROFILE.websiteUrl}
                   </a>
@@ -579,7 +640,7 @@ export function PortfolioDrawer({
                 <button
                   type="button"
                   onClick={() => handleCopy('website', ZRH_STUDIO_PROFILE.websiteUrl)}
-                  className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${secondaryBtn}`}
+                  className={`inline-flex items-center gap-1.5 border px-2.5 py-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${secondaryBtn}`}
                 >
                   {copiedField === 'website' ? (
                     <>
@@ -595,16 +656,16 @@ export function PortfolioDrawer({
                 </button>
               </div>
 
-              <div className={`flex items-center justify-between gap-3 rounded-lg px-3 py-2.5 ${subtleSurface}`}>
+              <div className={`flex items-center justify-between gap-3 border px-3.5 py-2.5 ${subtleSurface}`}>
                 <div className="min-w-0">
-                  <div className={`font-mono text-[10px] uppercase ${inkMuted}`}>
-                    CH.00 轻食小绿小程序在线成品
+                  <div className={`font-mono text-[10px] uppercase tracking-[0.06em] ${inkMuted}`}>
+                    CH.00 AI小程序在线成品
                   </div>
                   <a
                     href={ZRH_STUDIO_PROFILE.miniAppUrl}
                     target="_blank"
                     rel="noreferrer"
-                    className={`block truncate font-mono text-xs font-semibold underline-offset-4 hover:underline ${inkPrimary}`}
+                    className={`mt-0.5 block truncate font-mono text-xs font-semibold underline-offset-4 hover:underline ${inkPrimary}`}
                   >
                     {ZRH_STUDIO_PROFILE.miniAppUrl}
                   </a>
@@ -612,7 +673,7 @@ export function PortfolioDrawer({
                 <button
                   type="button"
                   onClick={() => handleCopy('miniapp', ZRH_STUDIO_PROFILE.miniAppUrl)}
-                  className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${secondaryBtn}`}
+                  className={`inline-flex items-center gap-1.5 border px-2.5 py-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${secondaryBtn}`}
                 >
                   {copiedField === 'miniapp' ? (
                     <>
@@ -645,15 +706,18 @@ export function PortfolioDrawer({
               </div>
             </section>
 
-            <section className={`rounded-xl border p-4 ${cardSurface}`}>
+            <section className={`border-t pt-4 ${borderCls}`}>
               <div className="flex items-center gap-2">
-                <Mail className={`h-4 w-4 ${inkPrimary}`} aria-hidden="true" />
-                <h3 className={`text-sm font-bold ${inkPrimary}`}>发送合作委托咨询</h3>
+                <Mail className={`h-4 w-4 ${accentInk}`} aria-hidden="true" />
+                <h3 className={`text-sm font-bold tracking-tight ${inkPrimary}`}>发送合作委托咨询</h3>
+                <span className={`font-mono text-[10.5px] uppercase tracking-[0.07em] ${inkMuted}`}>
+                  // INQUIRY
+                </span>
               </div>
 
               {submittedRecord ? (
-                <div className={`mt-3 rounded-lg p-3.5 text-xs leading-relaxed ${subtleSurface}`}>
-                  <p className={`font-semibold ${inkPrimary}`}>
+                <div className={`mt-3 border p-4 text-xs leading-relaxed ${subtleSurface}`}>
+                  <p className={`font-bold ${inkPrimary}`}>
                     已收到您的咨询留言，{submittedRecord.name}。
                   </p>
                   <p className={`mt-1 ${inkSecondary}`}>
@@ -663,7 +727,7 @@ export function PortfolioDrawer({
                   <button
                     type="button"
                     onClick={() => setSubmittedRecord(null)}
-                    className={`mt-3 inline-flex items-center rounded-lg border px-3 py-1.5 text-xs font-medium ${secondaryBtn}`}
+                    className={`mt-3 inline-flex items-center border px-3 py-1.5 text-xs font-medium ${secondaryBtn}`}
                   >
                     继续填写新咨询
                   </button>
@@ -674,9 +738,9 @@ export function PortfolioDrawer({
                     <div>
                       <label
                         htmlFor="inquiry-name"
-                        className={`block text-[11px] font-medium ${inkSecondary}`}
+                        className={`block font-mono text-[10.5px] uppercase tracking-[0.06em] ${inkSecondary}`}
                       >
-                        您的称呼
+                        您的称呼 / NAME
                       </label>
                       <input
                         id="inquiry-name"
@@ -685,19 +749,19 @@ export function PortfolioDrawer({
                         value={senderName}
                         onChange={(e) => setSenderName(e.target.value)}
                         placeholder="姓名 / 机构"
-                        className={`mt-1 w-full rounded-lg border px-3 py-2 text-xs outline-none ${
+                        className={`mt-1 w-full border px-3 py-2 text-xs outline-none transition-colors ${
                           isDark
-                            ? 'border-[#2E3543] bg-[#14171D] text-[#F2F4F8] focus:border-[#9CA8BC]'
-                            : 'border-[#D4D9E0] bg-[#FAFBFD] text-[#14171B] focus:border-[#181B20]'
+                            ? 'border-[#2C3340] bg-[#161A21] text-[#F3F5F8] placeholder-[#6B7484] focus:border-[#FBBF24]'
+                            : 'border-[#C8CDD5] bg-[#F3F4F6] text-[#111317] placeholder-[#7C8492] focus:border-[#D97706]'
                         }`}
                       />
                     </div>
                     <div>
                       <label
                         htmlFor="inquiry-email"
-                        className={`block text-[11px] font-medium ${inkSecondary}`}
+                        className={`block font-mono text-[10.5px] uppercase tracking-[0.06em] ${inkSecondary}`}
                       >
-                        联系邮箱
+                        联系邮箱 / EMAIL
                       </label>
                       <input
                         id="inquiry-email"
@@ -706,10 +770,10 @@ export function PortfolioDrawer({
                         value={senderEmail}
                         onChange={(e) => setSenderEmail(e.target.value)}
                         placeholder="you@studio.com"
-                        className={`mt-1 w-full rounded-lg border px-3 py-2 text-xs outline-none ${
+                        className={`mt-1 w-full border px-3 py-2 text-xs outline-none transition-colors ${
                           isDark
-                            ? 'border-[#2E3543] bg-[#14171D] text-[#F2F4F8] focus:border-[#9CA8BC]'
-                            : 'border-[#D4D9E0] bg-[#FAFBFD] text-[#14171B] focus:border-[#181B20]'
+                            ? 'border-[#2C3340] bg-[#161A21] text-[#F3F5F8] placeholder-[#6B7484] focus:border-[#FBBF24]'
+                            : 'border-[#C8CDD5] bg-[#F3F4F6] text-[#111317] placeholder-[#7C8492] focus:border-[#D97706]'
                         }`}
                       />
                     </div>
@@ -718,18 +782,18 @@ export function PortfolioDrawer({
                   <div>
                     <label
                       htmlFor="inquiry-scope"
-                      className={`block text-[11px] font-medium ${inkSecondary}`}
+                      className={`block font-mono text-[10.5px] uppercase tracking-[0.06em] ${inkSecondary}`}
                     >
-                      合作方向
+                      合作方向 / SCOPE
                     </label>
                     <select
                       id="inquiry-scope"
                       value={projectScope}
                       onChange={(e) => setProjectScope(e.target.value)}
-                      className={`mt-1 w-full rounded-lg border px-3 py-2 text-xs outline-none ${
+                      className={`mt-1 w-full border px-3 py-2 text-xs outline-none transition-colors ${
                         isDark
-                          ? 'border-[#2E3543] bg-[#14171D] text-[#F2F4F8] focus:border-[#9CA8BC]'
-                          : 'border-[#D4D9E0] bg-[#FAFBFD] text-[#14171B] focus:border-[#181B20]'
+                          ? 'border-[#2C3340] bg-[#161A21] text-[#F3F5F8] focus:border-[#FBBF24]'
+                          : 'border-[#C8CDD5] bg-[#F3F4F6] text-[#111317] focus:border-[#D97706]'
                       }`}
                     >
                       <option value="AIGC 小程序 / Vibe Coding 落地">AIGC 小程序 / Vibe Coding 落地</option>
@@ -742,9 +806,9 @@ export function PortfolioDrawer({
                   <div>
                     <label
                       htmlFor="inquiry-msg"
-                      className={`block text-[11px] font-medium ${inkSecondary}`}
+                      className={`block font-mono text-[10.5px] uppercase tracking-[0.06em] ${inkSecondary}`}
                     >
-                      项目简述
+                      项目简述 / BRIEF
                     </label>
                     <textarea
                       id="inquiry-msg"
@@ -753,17 +817,17 @@ export function PortfolioDrawer({
                       value={message}
                       onChange={(e) => setMessage(e.target.value)}
                       placeholder="请简述项目背景、预期周期或参考方向..."
-                      className={`mt-1 w-full resize-none rounded-lg border px-3 py-2 text-xs outline-none ${
+                      className={`mt-1 w-full resize-none border px-3 py-2 text-xs outline-none transition-colors ${
                         isDark
-                          ? 'border-[#2E3543] bg-[#14171D] text-[#F2F4F8] focus:border-[#9CA8BC]'
-                          : 'border-[#D4D9E0] bg-[#FAFBFD] text-[#14171B] focus:border-[#181B20]'
+                          ? 'border-[#2C3340] bg-[#161A21] text-[#F3F5F8] placeholder-[#6B7484] focus:border-[#FBBF24]'
+                          : 'border-[#C8CDD5] bg-[#F3F4F6] text-[#111317] placeholder-[#7C8492] focus:border-[#D97706]'
                       }`}
                     />
                   </div>
 
                   <button
                     type="submit"
-                    className={`inline-flex w-full items-center justify-center gap-2 rounded-lg px-4 py-2.5 text-xs font-semibold transition-colors ${primaryBtn}`}
+                    className={`inline-flex w-full items-center justify-center gap-2 px-4 py-2.5 text-xs font-semibold tracking-tight transition-colors ${primaryBtn}`}
                   >
                     <Send className="h-3.5 w-3.5" aria-hidden="true" />
                     <span>发送合作咨询</span>
